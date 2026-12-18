@@ -26,7 +26,7 @@ The VM is released when the script ends.
 
 ## Per specialist (css, html, js, python, tests, docs)
 1. Load the shared 3B base with Unsloth in 4-bit and add a LoRA (rank 16 is a good start).
-2. Train on that specialist's data (exported from TOTO runs, see PLAN.md Phase 7). A T4 is enough.
+2. Train on that specialist's data (exported from TOTO runs, see "After the week" in PLAN.md). A T4 is enough.
 3. Save the adapter as safetensors to Drive.
 4. Convert it for llama.cpp:
    ```bash

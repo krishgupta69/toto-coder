@@ -3,7 +3,7 @@
 **Team Of Tiny Offline coders.** A fully local AI coding tool. A planner model splits a coding request into small jobs, small specialist models write the code in parallel on the devices you own (laptops, old laptops, phones, a friend's PC on the same Wi-Fi), and tests check every change. Nothing goes to the cloud.
 
 Read these before you start any work:
-- `docs/PLAN.md`: the build plan, phase by phase, with acceptance checks. **Only work on the current phase.**
+- `docs/PLAN.md`: the one-week build plan, day by day, with "Done when" checks. **Only work on the current day.**
 - `docs/ARCHITECTURE.md`: components, data formats and how a run flows.
 - `docs/DECISIONS.md`: every decision made so far and why. Add to it.
 - `docs/MODELS.md`: every model tested, with date, hardware and results.
@@ -49,10 +49,10 @@ docs/             PLAN, ARCHITECTURE, DECISIONS, RESULTS
 
 ## How to work here
 
-- Start each phase in plan mode: read the phase in `docs/PLAN.md`, propose a short plan, wait for a go-ahead, then build.
+- Start each day in plan mode: read the day in `docs/PLAN.md`, propose a short plan, wait for a go-ahead, then build.
 - **Use what's current.** Names and versions in these docs are starting points from December 2026, not limits. Before picking a model, library or tool, search for what's newest and best right now, test the top 2 or 3 on our own eval set, and record the date and results in `docs/MODELS.md` or `docs/DECISIONS.md`.
 - Build in small steps. After each step: run tests and ruff, then commit.
-- When a phase is done: tick its boxes in `docs/PLAN.md`, update `docs/DECISIONS.md`, save a short demo clip in `docs/demos/`, add a `CHANGELOG.md` entry, tag `v0.<phase>.0`, and summarise what changed and how to try it.
+- When a day is done: tick its boxes in `docs/PLAN.md`, update `docs/DECISIONS.md` and `CHANGELOG.md`, save any demo clip the day asks for in `docs/demos/`, commit and push, and summarise what changed and how to try it. Tag `v0.1.0` on Day 7.
 - Ask before adding heavy dependencies (torch, transformers, etc.) to `toto/`. Training-only libraries go in `training/`.
 - Prefer boring, well-known libraries over clever ones. Keep functions small and typed.
 - If a requirement in this file blocks you, stop and ask. Don't quietly work around it.

@@ -55,8 +55,8 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Trade-off:** the Chrome route is slower and can break when the Colab UI changes; the CLI route doesn't run natively on Windows. Sign-ins always stay with Krish.
 - **Considered:** training inside the browser with WebGPU (far too slow for 3B models), renting GPUs elsewhere (costs extra when Colab units are already paid for).
 
-### D11. Re-pick models and tools at the start of every phase
-- **Chose:** the docs name starting points only. Each phase begins by checking what's newest, testing the best candidates on our own eval set, and logging the result in `docs/MODELS.md`.
+### D11. Re-pick models and tools when it matters
+- **Chose:** the docs name starting points only. Before picking a model or tool, we check what's newest, testing the best candidates on our own eval set, and logging the result in `docs/MODELS.md`.
 - **Why:** small open models improve every few months. Locking in a model chosen in December 2026 would make TOTO worse over time, and a dated test log shows how the choice was made.
-- **Trade-off:** a little extra time per phase.
+- **Trade-off:** a little extra time on the days that pick models or tools.
 

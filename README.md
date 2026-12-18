@@ -42,7 +42,7 @@ It's a static site, so any static host works: Netlify, Vercel, GitHub Pages, or 
 ## Building it
 
 - `CLAUDE.md`: rules and stack for the coding agent working on this repo
-- `docs/PLAN.md`: the build plan, phase by phase, with acceptance checks
+- `docs/PLAN.md`: the one-week build plan, day by day
 - `docs/ARCHITECTURE.md`: how the coordinator, workers and sandbox fit together
 - `docs/DECISIONS.md`: every design decision and why
 
