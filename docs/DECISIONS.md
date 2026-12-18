@@ -49,3 +49,9 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** about 2.3 GB per device for six specialists instead of about 12 GB, and adapters can be swapped without reloading the base.
 - **Trade-off:** all specialists must be trained on the same base model; changing the base means retraining every adapter.
 
+### D10. Claude Code drives training on Colab: Colab CLI first, Chrome second
+- **Chose:** training is one script (`training/train_lora.py`). Claude Code launches it with the official Colab CLI where it runs (macOS, Linux, WSL), or by driving the Colab notebook in Krish's Chrome through the Chrome integration (works on Windows).
+- **Why:** one-command training runs on the GPUs included in the Google AI Pro plan, without babysitting a notebook. Same script either way, so results don't depend on the route.
+- **Trade-off:** the Chrome route is slower and can break when the Colab UI changes; the CLI route doesn't run natively on Windows. Sign-ins always stay with Krish.
+- **Considered:** training inside the browser with WebGPU (far too slow for 3B models), renting GPUs elsewhere (costs extra when Colab units are already paid for).
+

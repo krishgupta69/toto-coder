@@ -90,7 +90,10 @@ Acceptance:
 ## Phase 7: Training your own specialists (Colab -> Hugging Face -> devices)
 
 - [ ] Export finished runs into training data: (job + context -> accepted diff), plus mistakes as before/after pairs. Upload datasets to a **private** Hugging Face dataset repo
-- [ ] `training/toto_lora.ipynb`: Colab notebook. Unsloth QLoRA on the shared 3B base, one run per specialist, checkpoints saved to Google Drive
+- [ ] `training/train_lora.py`: one script that does the whole run for a specialist: load the shared 3B base with Unsloth (4-bit), train the LoRA, save to Drive, convert to GGUF, upload to Hugging Face. Args: `--specialist`, `--data`, `--repo`, `--steps`. Works on any GPU machine
+- [ ] `training/toto_lora.ipynb`: thin notebook that installs dependencies and calls `train_lora.py` (for the browser route), with checkpoints saved to Google Drive
+- [ ] Route A, Colab CLI: `training/run_on_colab.sh <specialist>` runs `colab run --gpu T4 training/train_lora.py ...` and downloads the run log
+- [ ] Route B, Chrome: a runbook in `training/README.md` that Claude Code follows with `claude --chrome` (open notebook in Colab, T4 runtime, run all, watch, verify the upload, stop the runtime)
 - [ ] Convert each adapter with llama.cpp `convert_lora_to_gguf.py` inside Colab (keeps it private) and upload to `krishgupta69/toto-lora-<specialist>` (private)
 - [ ] `toto models publish` helper prints the registry entry (repo, file, revision, sha256) to paste into `toto.toml`
 - [ ] Results go through the Phase 4 eval gate before any worker uses them

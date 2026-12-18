@@ -55,6 +55,14 @@ docs/             PLAN, ARCHITECTURE, DECISIONS, RESULTS
 - Prefer boring, well-known libraries over clever ones. Keep functions small and typed.
 - If a requirement in this file blocks you, stop and ask. Don't quietly work around it.
 
+## Training runs (Colab)
+
+Training happens on Google Colab, driven by you. Follow `training/README.md`.
+- **Route A, Colab CLI** (macOS, Linux, or WSL on Windows): `colab run --gpu T4 training/train_lora.py --specialist <name>`.
+- **Route B, Chrome** (works on Windows): use the Chrome integration (`claude --chrome`) to open the training notebook in Colab, set the runtime to T4, run all cells, watch the logs, and confirm the adapter appeared on Hugging Face.
+- Compute units are limited (about 200 a month). Use a T4 unless Krish says otherwise, and always stop the runtime when a run ends or fails.
+- Never type passwords or tokens into web pages. If Google or Hugging Face asks for a sign-in, stop and ask Krish to do it. The Hugging Face token lives only in Colab Secrets as `HF_TOKEN`.
+
 ## Git
 
 - Small commits with clear messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).

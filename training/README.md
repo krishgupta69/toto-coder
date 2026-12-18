@@ -7,6 +7,23 @@ Pipeline: **Colab GPU -> LoRA adapter -> GGUF -> private Hugging Face repo -> de
 2. On Hugging Face: Settings -> Access Tokens -> create a **write** token. In Colab, add it under Secrets as `HF_TOKEN` (never paste it into a cell).
 3. Mount Google Drive in the notebook and save checkpoints there, so a disconnect doesn't lose the run.
 
+## Two ways to launch a run
+
+Both run the same script, `training/train_lora.py`.
+
+**Route A: Colab CLI** (macOS, Linux, or WSL on Windows)
+```bash
+uv tool install google-colab-cli        # once; then sign in when it asks
+colab run --gpu T4 training/train_lora.py --specialist css --repo krishgupta69/toto-lora-css
+```
+The VM is released when the script ends.
+
+**Route B: Claude Code + your Chrome** (works on Windows)
+1. Install the Claude in Chrome extension, then start Claude Code with `claude --chrome`.
+2. Make sure you're signed in to Google and Hugging Face in Chrome yourself.
+3. Give Claude Code this:
+   > Using Chrome, open training/toto_lora.ipynb in Colab. Set the runtime to T4 GPU. Set SPECIALIST to css in the first cell. Run all cells and watch the output until it finishes. Then open huggingface.co/krishgupta69/toto-lora-css and confirm the new GGUF file is there. Disconnect and delete the runtime at the end. If anything asks me to sign in, stop and tell me.
+
 ## Per specialist (css, html, js, python, tests, docs)
 1. Load the shared 3B base with Unsloth in 4-bit and add a LoRA (rank 16 is a good start).
 2. Train on that specialist's data (exported from TOTO runs, see PLAN.md Phase 7). A T4 is enough.
