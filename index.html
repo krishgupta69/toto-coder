@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOTO Coder | Team Of Tiny Offline coders</title>
+<meta name="description" content="TOTO Coder turns the laptops, phones and PCs on your Wi-Fi into one coding team. Small AI models, running on your own hardware. No cloud, no token bill. Releasing soon.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="TOTO Coder | Team Of Tiny Offline coders">
+<meta property="og:description" content="Small AI models on the devices you already own, coding together over your own Wi-Fi. Releasing soon.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='42' text-anchor='middle' fill='%2300FF41'%3ET%3C/text%3E%3C/svg%3E">
+
+<!-- Fonts: Tiro Devanagari Sanskrit (Sanskrit + display), Archivo (text), JetBrains Mono (code only) -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/tiro-devanagari-sanskrit@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/tiro-devanagari-sanskrit@5/400-italic.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5/wdth.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.css">
+
+<style>
+/* ---------- Tokens ---------- */
+:root{
+  --void:#000;
+  --bone:#E6F4EA;      /* primary text, a breath of green */
+  --ash:#8CA593;       /* secondary text */
+  --matrix:#00FF41;    /* code green */
+  --matrix-hi:#7DFF9F;
+  --matrix-deep:#008F11;
+  --line:rgba(0,255,65,.16);
+  --surface:rgba(0,255,65,.04);
+
+  /* one colour per specialist, used only in the demo */
+  --c-plan:#E6F4EA;
+  --c-html:#E2FF55;
+  --c-css:#55D6FF;
+  --c-py:#00FF41;
+  --c-test:#FFC857;
+  --c-docs:#C3A3FF;
+
+  --serif:'Tiro Devanagari Sanskrit', Georgia, 'Times New Roman', serif;
+  --sans:'Archivo Variable', 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono:'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --col:min(68ch, 100% - 48px);
+  --wide:min(1180px, 100% - 40px);
+  --pad:clamp(104px, 18vh, 220px);
+}
+
+/* ---------- Base ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--void);color:var(--bone);-webkit-text-size-adjust:100%}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-stopped{overflow:hidden}
+body{margin:0;font-family:var(--sans);font-size:17px;line-height:1.6;font-variation-settings:"wdth" 100;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+h1,h2,h3,p,ol,ul,blockquote,figure{margin:0}
+ol,ul{padding:0;list-style:none}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--matrix-hi);outline-offset:3px;border-radius:4px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:fixed;left:16px;top:-60px;z-index:50;background:var(--matrix);color:#000;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:600}
+.skip:focus{top:16px}
+
+/* ---------- Sanskrit glyph field ---------- */
+#field{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block;pointer-events:none}
+.veil{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(130% 95% at 50% 45%, transparent 40%, rgba(0,0,0,.7) 100%),
+    repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.32) 2px 3px)}
+main,.nav,.foot{position:relative;z-index:1}
+main{overflow-x:clip}
+
+/* ---------- Nav ---------- */
+.nav{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:18px clamp(18px,3vw,36px);background:linear-gradient(#000 10%, rgba(0,0,0,0))}
+.brand{font-family:var(--serif);font-size:22px;letter-spacing:.01em;text-decoration:none}
+.nav nav{display:flex;align-items:center;gap:clamp(14px,2.4vw,28px)}
+.nav nav a:not(.btn):not(.status){text-decoration:none;color:var(--ash);font-size:15px}
+.nav nav a:not(.btn):not(.status):hover{color:var(--bone)}
+
+/* ---------- Buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;
+  border-radius:999px;border:1px solid var(--matrix);background:var(--matrix);color:#000;font-weight:600;font-size:15px;
+  text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .15s, color .15s, border-color .15s}
+.btn:hover{background:var(--matrix-hi);border-color:var(--matrix-hi)}
+.btn-ghost{background:transparent;color:var(--bone);border-color:var(--line)}
+.btn-ghost:hover{background:transparent;border-color:var(--bone)}
+.btn-ghost[aria-pressed="true"]{border-color:var(--c-py);color:var(--c-py)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.nav .btn{min-height:38px;padding:0 16px;font-size:14px}
+
+/* ---------- Hero ---------- */
+.hero{min-height:100vh;min-height:100svh}
+.hero-stage{position:relative;overflow-x:clip;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;padding:96px 20px 64px}
+.hero-stage::before{content:"";position:absolute;inset:8% 4%;z-index:-1;
+  background:radial-gradient(closest-side, rgba(0,0,0,.86), rgba(0,0,0,.55) 55%, transparent)}
+.mark{font-family:var(--serif);font-weight:400;line-height:.9;margin:0}
+.mark-row{--fs:min(8.4vw, 132px);--gap:.24em;display:flex;justify-content:center;align-items:baseline;
+  font-size:var(--fs);white-space:nowrap}
+.w{display:inline-flex;align-items:baseline}
+.w + .w{margin-left:var(--gap)}
+.ini{color:var(--bone)}
+.tail{display:inline-block;white-space:nowrap;clip-path:inset(-.6em -.3em -.6em -.3em)}
+.tail > span{display:inline-block;font-style:italic;color:var(--matrix);text-shadow:0 0 28px rgba(0,255,65,.35)}
+.mark-sub{position:relative;display:block;height:1.2em;margin-top:.18em;font-size:clamp(24px,3.2vw,46px);font-style:italic;color:var(--ash)}
+.mark-sub span{position:absolute;inset:0}
+.mark-sub .sub-a{opacity:0}
+.hero-copy{max-width:40ch;margin-top:clamp(24px,4vh,40px);color:var(--ash);font-size:clamp(16px,1.25vw,19px)}
+.hero-copy strong{color:var(--bone);font-weight:500}
+.hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:24px}
+.hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--ash);display:none}
+
+/* Motion version: start as just "TOTO", JS scrubs it open */
+.motion .mark-row{--fs:min(24vw, 50vh);--gap:0em}
+.motion .tail{width:0;clip-path:inset(-.6em 0 -.6em 0)}
+.motion .mark-sub .sub-a{opacity:1}
+.motion .mark-sub .sub-b{opacity:0}
+.motion .hero-copy,.motion .hero-cta{opacity:0}
+.motion .hint{display:block}
+
+/* ---------- Sections ---------- */
+section{padding-block:var(--pad)}
+.col{width:var(--col);margin-inline:auto}
+.scrim{position:relative;isolation:isolate}
+.scrim::before{content:"";position:absolute;inset:-14% -16%;z-index:-1;pointer-events:none;
+  background:radial-gradient(closest-side, rgba(0,0,0,.9), rgba(0,0,0,.72) 62%, transparent)}
+.wide{width:var(--wide);margin-inline:auto}
+h2{font-family:var(--serif);font-weight:400;font-size:clamp(34px,4.4vw,64px);line-height:1.06;letter-spacing:-.005em;text-wrap:balance}
+h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
+.lede{color:var(--ash);margin-top:18px;max-width:56ch}
+
+/* Verse */
+.verse{text-align:center}
+.verse blockquote{width:min(1100px, 100% - 40px);margin-inline:auto}
+.sa{font-family:var(--serif);font-size:clamp(28px,4.6vw,70px);line-height:1.45;color:var(--matrix);text-wrap:balance}
+.sa .ln{display:block}
+.en{font-family:var(--serif);font-style:italic;font-size:clamp(20px,2vw,28px);line-height:1.45;color:var(--bone);
+  max-width:34ch;margin:clamp(28px,5vh,48px) auto 0}
+.verse cite{display:block;margin-top:18px;font-style:normal;font-size:15px;color:var(--ash)}
+
+/* Manifesto: words light up as you scroll */
+.manifesto p{font-family:var(--serif);font-size:clamp(28px,3.7vw,56px);line-height:1.2;text-align:center;
+  width:min(19em, 100% - 40px);margin-inline:auto}
+.manifesto .wd{display:inline}
+.motion .manifesto .wd{opacity:.16}
+
+/* ---------- Demo board ---------- */
+.demo-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 32px}
+.demo-head .lede{margin-top:0;max-width:44ch}
+.board{margin-top:clamp(28px,5vh,48px);border:1px solid var(--line);border-radius:18px;background:rgba(0,0,0,.84);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:clamp(16px,2.4vw,28px)}
+.prompt{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center}
+.prompt label{grid-column:1 / -1;font-size:14px;color:var(--ash)}
+.prompt input{min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
+  font-size:16px;width:100%;min-width:0}
+.prompt input:focus-visible{outline-offset:0}
+
+.net{position:relative;display:grid;grid-template-columns:minmax(170px,250px) 1fr minmax(260px,360px);align-items:center;
+  margin-top:clamp(20px,3vw,32px);min-height:420px}
+.cables{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cable{fill:none;stroke:var(--c);stroke-width:1.5;opacity:.5;transition:opacity .25s}
+.cable.live{opacity:1;stroke-width:2;stroke-dasharray:6 6;animation:flow .6s linear infinite}
+.cable.off{opacity:0}
+@keyframes flow{to{stroke-dashoffset:-12}}
+.planner{grid-column:1}
+.workers{grid-column:3;display:grid;gap:10px}
+.node{position:relative;display:grid;gap:2px;padding:11px 14px 13px;border:1px solid var(--line);border-radius:10px;
+  background:#000;transition:border-color .2s, opacity .3s}
+.node-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.led{width:8px;height:8px;border-radius:50%;background:var(--c);opacity:.35;flex:none}
+.node-name{font-weight:600;font-size:15px}
+.node-role{font-size:12.5px;color:var(--ash);margin-left:auto;text-align:right}
+.node-state{font-family:var(--mono);font-size:12px;color:var(--ash);padding-left:17px;margin-top:4px;min-height:1.5em}
+.node-bar{position:absolute;left:14px;right:14px;bottom:7px;height:2px;border-radius:2px;background:var(--line);overflow:hidden;opacity:0}
+.node-bar i{display:block;height:100%;background:var(--c);transform-origin:left;transform:scaleX(0)}
+.node.busy{border-color:color-mix(in srgb, var(--c) 60%, transparent)}
+.node.busy .led{opacity:1;box-shadow:0 0 10px var(--c);animation:pulse 1s ease-in-out infinite}
+.node.busy .node-state{color:var(--bone)}
+.node.busy .node-bar{opacity:1}
+.node.done .led{opacity:1}
+.node.fail{border-color:var(--c-py)}
+.node.fail .node-state{color:var(--c-py)}
+.node.is-off{opacity:.38;border-style:dashed}
+.planner{padding:18px 18px 20px}
+.planner .node-role{flex-basis:100%;margin-left:17px;text-align:left}
+.planner .node-name{font-family:var(--serif);font-weight:400;font-size:26px}
+@keyframes pulse{50%{opacity:.45}}
+.packet{position:absolute;left:0;top:0;z-index:2;pointer-events:none;font-family:var(--mono);font-size:11px;line-height:1;
+  padding:5px 8px;border-radius:6px;background:var(--c);color:#000;white-space:nowrap;will-change:transform}
+
+.log-wrap{margin-top:clamp(18px,3vw,28px);border-top:1px solid var(--line);padding-top:16px}
+.log{font-family:var(--mono);font-size:13px;line-height:1.6;height:11.5em;overflow:auto;scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent}
+.log li{display:grid;grid-template-columns:7.5em 1fr;gap:12px;color:var(--ash)}
+.log .tag{color:var(--c)}
+.log .empty{display:block;color:var(--ash)}
+.summary{margin-top:12px;font-weight:500;min-height:1.6em}
+.summary:empty{display:none}
+
+/* ---------- How it works ---------- */
+.steps{margin-top:clamp(32px,5vh,56px);display:grid;gap:clamp(28px,4vh,40px)}
+.steps li{display:grid;grid-template-columns:2.2em 1fr;gap:0 16px;align-items:baseline}
+.steps .n{font-family:var(--serif);font-size:34px;line-height:1;color:var(--matrix)}
+.steps p{color:var(--ash);margin-top:6px}
+
+/* ---------- Devices ---------- */
+.devices table{width:100%;margin-top:clamp(28px,4vh,44px);border-collapse:collapse}
+.devices th,.devices td{text-align:left;vertical-align:top;padding:16px 0;border-top:1px solid var(--line)}
+.devices tbody tr:last-child th,.devices tbody tr:last-child td{border-bottom:1px solid var(--line)}
+.devices thead th{font-size:14px;font-weight:500;color:var(--ash);border-top:0;padding-top:0}
+.devices tbody th{font-weight:600;padding-right:24px;width:42%}
+.devices td{color:var(--ash)}
+
+/* ---------- Releasing soon ---------- */
+.status{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:13px;color:var(--matrix);
+  text-decoration:none;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.6)}
+.status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--matrix);box-shadow:0 0 10px var(--matrix);
+  animation:blink 1.6s ease-in-out infinite}
+.status:hover{border-color:var(--matrix)}
+.release{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:15px;color:var(--matrix);
+  min-height:44px;padding:0 4px;margin:0}
+.release-dot{width:8px;height:8px;border-radius:50%;background:var(--matrix);box-shadow:0 0 12px var(--matrix);animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.soon{text-align:center;padding-bottom:clamp(140px,24vh,280px)}
+.soon .col{width:var(--wide)}
+.term{font-family:var(--mono);font-size:15px;color:var(--ash);min-height:1.6em}
+.term-p{color:var(--matrix)}
+.soon-title{font-size:clamp(56px,10vw,160px);line-height:.95;margin-top:18px;color:var(--bone);text-shadow:0 0 40px rgba(0,255,65,.25)}
+.cursor{display:inline-block;width:.42em;height:.78em;margin-left:.08em;vertical-align:-.04em;background:var(--matrix);
+  box-shadow:0 0 24px rgba(0,255,65,.6);animation:cursor 1.05s steps(1) infinite}
+@keyframes cursor{50%{opacity:0}}
+.soon .lede{margin:22px auto 0;font-size:18px}
+
+/* ---------- Footer ---------- */
+.foot{width:var(--wide);margin-inline:auto;padding:56px 0 40px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;
+  justify-content:space-between;gap:16px 32px;color:var(--ash);font-size:15px}
+.foot-mark{font-family:var(--serif);font-size:22px;color:var(--bone)}
+.foot ul{display:flex;gap:20px}
+.foot a{text-decoration:none}
+.foot a:hover{color:var(--bone)}
+
+/* ---------- Small screens ---------- */
+@media (max-width: 760px){
+  .nav nav a:not(.btn):not(.status){display:none}
+  .prompt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .prompt input{grid-column:1 / -1}
+  .prompt .btn{width:100%;white-space:normal;text-align:center;padding:0 12px}
+  .net{grid-template-columns:1fr;gap:56px;min-height:0}
+  .planner,.workers{grid-column:1}
+  .workers{grid-template-columns:1fr 1fr}
+  .node-role{flex-basis:100%;margin-left:17px;text-align:left}
+  .log li{grid-template-columns:1fr;gap:0}
+  .devices tbody th{width:auto}
+  .devices tr{display:grid}
+  .devices tbody th{padding-bottom:2px}
+  .devices tbody td{border-top:0;padding-top:0}
+  .devices thead{display:none}
+}
+@media (max-width: 420px){ .workers{grid-template-columns:1fr} }
+
+@media (prefers-reduced-motion: reduce){
+  .cable.live{animation:none}
+  .status::before,.release-dot,.cursor{animation:none}
+  .node.busy .led{animation:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="veil" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="#top">TOTO Coder</a>
+  <nav aria-label="Main">
+    <a href="#demo">See a run</a>
+    <a href="#how">How it works</a>
+    <a class="status" href="#soon">Releasing soon</a>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- Hero: "TOTO" opens into Team Of Tiny Offline coders -->
+  <section class="hero" id="top" aria-labelledby="mark">
+    <div class="hero-stage">
+      <h1 class="mark" id="mark">
+        <span class="sr-only">TOTO Coder: Team Of Tiny Offline coders</span>
+        <span class="mark-row" aria-hidden="true">
+          <span class="w"><span class="ini">T</span><span class="tail"><span>eam</span></span></span>
+          <span class="w"><span class="ini">O</span><span class="tail"><span>f</span></span></span>
+          <span class="w"><span class="ini">T</span><span class="tail"><span>iny</span></span></span>
+          <span class="w"><span class="ini">O</span><span class="tail"><span>ffline</span></span></span>
+        </span>
+        <span class="mark-sub" aria-hidden="true"><span class="sub-a">Coder</span><span class="sub-b">coders</span></span>
+      </h1>
+      <p class="hero-copy">Small AI models on the laptops, phones and PCs you already own, coding together over your Wi-Fi. <strong>No cloud. No token bill.</strong></p>
+      <div class="hero-cta">
+        <p class="release"><span class="release-dot" aria-hidden="true"></span>Releasing soon</p>
+        <a class="btn btn-ghost" href="#demo">See a run</a>
+      </div>
+      <p class="hint" aria-hidden="true">Scroll</p>
+    </div>
+  </section>
+
+  <!-- The verse in the background, and what it means -->
+  <section class="verse" aria-labelledby="verse-title">
+    <h2 id="verse-title" class="sr-only">Where the idea comes from</h2>
+    <blockquote class="scrim">
+      <p class="sa" lang="sa">
+        <span class="ln">अल्पानामपि वस्तूनां संहतिः कार्यसाधिका ।</span>
+        <span class="ln">तृणैर्गुणत्वमापन्नैर्बध्यन्ते मत्तदन्तिनः ॥</span>
+      </p>
+      <p class="en">Even small things, joined together, get the work done. Twist blades of grass into a rope, and it will hold a raging elephant.</p>
+      <cite>Hitopadesha</cite>
+    </blockquote>
+  </section>
+
+  <section class="manifesto" aria-label="The idea">
+    <p id="manifesto" class="scrim">Your old laptop isn't e-waste. Your phone can do more than scroll. Put them on the same Wi-Fi, give each one a small model and a job, and they become a coding team. Your code never leaves the room.</p>
+  </section>
+
+  <!-- Simulated run -->
+  <section class="demo" id="demo" aria-labelledby="demo-title">
+    <div class="wide">
+      <div class="demo-head">
+        <h2 id="demo-title">Watch one request get built</h2>
+        <p class="lede">A simulated run that shows how jobs move between devices. TOTO Coder is still in development.</p>
+      </div>
+
+      <div class="board">
+        <form class="prompt" id="prompt-form">
+          <label for="prompt">What should your devices build?</label>
+          <input id="prompt" name="prompt" type="text" maxlength="90" value="Add a signup page with email confirmation" autocomplete="off">
+          <button class="btn" type="submit" id="run">Run on my devices</button>
+          <button class="btn btn-ghost" type="button" id="friend-toggle" aria-pressed="false">Add a friend's PC</button>
+        </form>
+
+        <div class="net" id="net">
+          <svg class="cables" id="cables" aria-hidden="true"></svg>
+
+          <div class="node planner" id="n-plan" style="--c:var(--c-plan)">
+            <div class="node-head"><span class="led"></span><span class="node-name">Planner</span><span class="node-role">Biggest model, on your laptop</span></div>
+            <span class="node-state">Waiting for a request</span>
+            <span class="node-bar"><i></i></span>
+          </div>
+
+          <div class="workers">
+            <div class="node" id="n-laptop" style="--c:var(--c-py)">
+              <div class="node-head"><span class="led"></span><span class="node-name">Your laptop</span><span class="node-role">Python model</span></div>
+              <span class="node-state">Ready</span>
+              <span class="node-bar"><i></i></span>
+            </div>
+            <div class="node" id="n-thinkpad" style="--c:var(--c-html)">
+              <div class="node-head"><span class="led"></span><span class="node-name">Old ThinkPad, 8 GB</span><span class="node-role">HTML and CSS models</span></div>
+              <span class="node-state">Ready</span>
+              <span class="node-bar"><i></i></span>
+            </div>
+            <div class="node" id="n-phone" style="--c:var(--c-docs)">
+              <div class="node-head"><span class="led"></span><span class="node-name">Phone</span><span class="node-role">Docs model</span></div>
+              <span class="node-state">Ready</span>
+              <span class="node-bar"><i></i></span>
+            </div>
+            <div class="node" id="n-old" style="--c:var(--c-test)">
+              <div class="node-head"><span class="led"></span><span class="node-name">2014 laptop</span><span class="node-role">Runs tests, no AI needed</span></div>
+              <span class="node-state">Ready</span>
+              <span class="node-bar"><i></i></span>
+            </div>
+            <div class="node is-off" id="n-friend" style="--c:var(--c-py)">
+              <div class="node-head"><span class="led"></span><span class="node-name">Friend's PC</span><span class="node-role">Python model, lent for 2 hours</span></div>
+              <span class="node-state">Not connected</span>
+              <span class="node-bar"><i></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="log-wrap">
+          <ol class="log" id="log"><li class="empty">Press "Run on my devices" to start.</li></ol>
+          <p class="summary" id="summary" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="col scrim">
+      <h2 id="how-title">How it works</h2>
+      <ol class="steps">
+        <li><span class="n" aria-hidden="true">1</span><div><h3>Plan</h3><p>You describe what you want. The planner, the biggest model your devices can run, splits it into small jobs and works out which ones depend on each other.</p></div></li>
+        <li><span class="n" aria-hidden="true">2</span><div><h3>Assign</h3><p>Each job goes to a specialist model for HTML, CSS, Python, tests or docs, on whichever device is free.</p></div></li>
+        <li><span class="n" aria-hidden="true">3</span><div><h3>Build</h3><p>Tiny models write the code at the same time, each on its own device. Only the job and the finished code travel over your Wi-Fi.</p></div></li>
+        <li><span class="n" aria-hidden="true">4</span><div><h3>Check</h3><p>Tests run on every change. A failed job goes back with the error attached, and the PR agent keeps a list of past mistakes so they don't happen again.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="devices" aria-labelledby="devices-title">
+    <div class="col scrim">
+      <h2 id="devices-title">Every device gets a job</h2>
+      <p class="lede">If it turns on and joins your Wi-Fi, it can help. A friend's PC counts too, for as long as they lend it to you.</p>
+      <table>
+        <thead><tr><th scope="col">Device</th><th scope="col">What it does</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Your main laptop</th><td>Runs the planner and reviews the final code</td></tr>
+          <tr><th scope="row">An old laptop with 8 GB</th><td>Writes HTML and CSS with a small model</td></tr>
+          <tr><th scope="row">A friend's PC on the same Wi-Fi</th><td>Takes Python jobs while they lend it to you</td></tr>
+          <tr><th scope="row">Your phone</th><td>Writes docs and tidies formatting</td></tr>
+          <tr><th scope="row">A laptop too old for AI</th><td>Runs tests and builds</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="soon" id="soon" aria-labelledby="soon-title">
+    <div class="col scrim">
+      <p class="term" aria-hidden="true"><span class="term-p">$</span> <span class="term-cmd" data-type="toto release">toto release</span></p>
+      <h2 id="soon-title" class="soon-title">Releasing soon<span class="cursor" aria-hidden="true"></span></h2>
+      <p class="lede">TOTO Coder is being built in public, one device at a time.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div>
+    <p class="foot-mark">TOTO Coder</p>
+    <p>Team Of Tiny Offline coders. Built in public, 2026.</p>
+  </div>
+  <ul>
+    <li><a href="#">GitHub</a></li>
+    <li><a href="#">X</a></li>
+    <li><a href="#">Instagram</a></li>
+  </ul>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+<script>
+(() => {
+  const root = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hasGsap = !!(window.gsap && window.ScrollTrigger);
+  const motion = hasGsap && !reduce;
+  root.classList.add('js');
+  if (motion) root.classList.add('motion');
+  const wait = ms => new Promise(r => setTimeout(r, reduce ? Math.min(ms, 250) : ms));
+
+  /* ======================================================================
+     Sanskrit Matrix rain
+     ====================================================================== */
+  const field = (() => {
+    /* Sanskrit Matrix rain: columns of Devanagari falling like code.
+       The glyphs come from the Hitopadesha verse plus a few related words and digits. */
+    const cv = document.getElementById('field');
+    const ctx = cv.getContext('2d');
+    const SOURCE = 'अल्पानामपि वस्तूनां संहतिः कार्यसाधिका तृणैर्गुणत्वमापन्नैर्बध्यन्ते मत्तदन्तिनः संघे शक्तिः कलौ युगे योजना कार्यम् यन्त्रम् गणकः सूत्रम् परीक्षा लघु ०१२३४५६७८९॥।';
+    const FS = 17, CW = 22, CH = 24;          // font size, cell width, cell height
+    const GREEN = '#00FF41', HEAD = '#E9FFEF';
+    let W = 0, H = 0, dpr = 1, cols = [], rowsN = 0, atlas = [];
+    let mx = -9999, my = -9999, tx = -9999, ty = -9999;
+    let intensity = 1, running = false, last = performance.now();
+    const rnd = (a, b) => a + Math.random() * (b - a);
+
+    function clusters() {
+      const out = new Set();
+      if (window.Intl && Intl.Segmenter) {
+        for (const { segment } of new Intl.Segmenter('sa', { granularity: 'grapheme' }).segment(SOURCE)) if (segment.trim()) out.add(segment);
+      } else {
+        for (const ch of SOURCE) if (ch.trim()) out.add(ch);
+      }
+      return [...out];
+    }
+    function bake(text, color, glow) {
+      const pad = 10, c = document.createElement('canvas');
+      c.width = Math.ceil((CW + pad * 2) * dpr); c.height = Math.ceil((CH + pad * 2) * dpr);
+      const g = c.getContext('2d');
+      g.scale(dpr, dpr);
+      g.font = `${FS}px 'Tiro Devanagari Sanskrit', serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const w = g.measureText(text).width, sx = Math.min(1, (CW + 4) / w);
+      g.translate(pad + CW / 2, pad + CH / 2 + 1); g.scale(sx, 1);
+      if (glow) { g.shadowColor = GREEN; g.shadowBlur = 10; }
+      g.fillStyle = color; g.fillText(text, 0, 0);
+      return c;
+    }
+    function buildAtlas() {
+      atlas = clusters().map(t => ({ green: bake(t, GREEN, false), head: bake(t, HEAD, true) }));
+    }
+    function newDrop(col, first) {
+      col.y = first ? rnd(-rowsN, rowsN) : rnd(-24, -2);
+      col.speed = rnd(7, 20);
+      col.len = 8 + (Math.random() * 22 | 0);
+      col.bright = Math.random() < .18 ? rnd(.75, .95) : rnd(.35, .6);
+    }
+    function build() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      if (!atlas.length || atlas.dpr !== dpr) { buildAtlas(); atlas.dpr = dpr; }
+      rowsN = Math.ceil(H / CH) + 1;
+      const n = Math.ceil(W / CW);
+      cols = [];
+      for (let i = 0; i < n; i++) {
+        const col = { cells: Array.from({ length: rowsN }, () => Math.random() * atlas.length | 0) };
+        newDrop(col, true);
+        cols.push(col);
+      }
+      draw(0);
+    }
+    function draw(dt) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      mx += (tx - mx) * Math.min(1, dt * 8 || 1); my += (ty - my) * Math.min(1, dt * 8 || 1);
+      const R = 170, pad = 10;
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i];
+        col.y += col.speed * dt;
+        if (col.y - col.len > rowsN) newDrop(col, false);
+        if (Math.random() < dt * 2.5) col.cells[Math.random() * rowsN | 0] = Math.random() * atlas.length | 0; // flicker
+        const head = Math.floor(col.y), x = i * CW;
+        for (let k = 0; k < col.len; k++) {
+          const r = head - k;
+          if (r < 0 || r >= rowsN) continue;
+          const y = r * CH;
+          let a = Math.pow(1 - k / col.len, 1.6) * col.bright * intensity;
+          if (mx > -500) {
+            const d = Math.hypot(x + CW / 2 - mx, y + CH / 2 - my);
+            if (d < R) a = Math.min(1, a + (1 - d / R) * .55);
+          }
+          if (a < .02) continue;
+          const g = atlas[col.cells[r]];
+          ctx.globalAlpha = k === 0 ? Math.min(1, a + .25) : a;
+          ctx.drawImage(k === 0 ? g.head : g.green, (x - pad) * dpr, (y - pad) * dpr);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    function loop(now) {
+      if (!running) return;
+      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      draw(dt);
+      requestAnimationFrame(loop);
+    }
+    function start() { if (reduce || running) return; running = true; last = performance.now(); requestAnimationFrame(loop); }
+    function stop() { running = false; }
+    function setIntensity(v) { intensity = v; if (reduce && cols.length) draw(0); }
+
+    window.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; tx = e.clientX; ty = e.clientY; if (mx < -500) { mx = tx; my = ty; } if (reduce) draw(0); }, { passive: true });
+    document.addEventListener('pointerleave', () => { tx = ty = mx = my = -9999; });
+    document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 180); });
+
+    const ready = document.fonts && document.fonts.load ? document.fonts.load(`${FS}px 'Tiro Devanagari Sanskrit'`, 'अ').catch(() => {}) : Promise.resolve();
+    Promise.race([ready, new Promise(r => setTimeout(r, 2500))]).then(() => { build(); start(); });
+    return { setIntensity };
+  })();
+
+  /* ======================================================================
+     Smooth scroll (Lenis) + anchor links
+     ====================================================================== */
+  let lenis = null;
+  if (window.Lenis && !reduce) {
+    lenis = new Lenis({ lerp: .1 });
+    if (hasGsap) {
+      lenis.on('scroll', ScrollTrigger.update);
+      gsap.ticker.add(t => lenis.raf(t * 1000));
+      gsap.ticker.lagSmoothing(0);
+    } else {
+      const raf = t => { lenis.raf(t); requestAnimationFrame(raf); };
+      requestAnimationFrame(raf);
+    }
+  }
+  document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+    const id = a.getAttribute('href');
+    if (id.length < 2) return;
+    const el = document.querySelector(id);
+    if (!el) return;
+    e.preventDefault();
+    if (lenis) lenis.scrollTo(id === '#top' ? 0 : el, { duration: 1.4 });
+    else el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+    history.replaceState(null, '', id);
+  }));
+
+  // the background dims a little once you leave the hero
+  const onScroll = () => { const y = window.scrollY, h = window.innerHeight; field.setIntensity(1 - Math.min(1, y / (h * 2.2)) * .55); };
+  if (lenis) lenis.on('scroll', onScroll); else window.addEventListener('scroll', onScroll, { passive: true });
+
+  /* ======================================================================
+     Scroll scenes
+     ====================================================================== */
+  if (motion) {
+    gsap.registerPlugin(ScrollTrigger);
+    const row = document.querySelector('.mark-row');
+    const ws = [...row.querySelectorAll('.w')];
+    const tails = [...row.querySelectorAll('.tail')];
+    const GAP = .24;
+    let m = null;
+    function measure() {
+      const probe = 100;
+      const prev = row.style.getPropertyValue('--fs');
+      row.style.setProperty('--fs', probe + 'px');
+      const ini = ws.reduce((s, w) => s + w.querySelector('.ini').getBoundingClientRect().width, 0) / probe;
+      const tw = tails.map(t => t.firstElementChild.getBoundingClientRect().width / probe);
+      row.style.setProperty('--fs', prev);
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const full = ini + tw.reduce((a, b) => a + b, 0) + GAP * 3;
+      m = {
+        tw,
+        start: Math.min(vw * .8 / ini, vh * .42),
+        end: Math.min(vw * .9 / full, 150)
+      };
+      return m;
+    }
+    measure();
+
+    const tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: {
+        trigger: '.hero', start: 'top top', end: '+=150%', pin: true, scrub: .6,
+        invalidateOnRefresh: true, onRefreshInit: measure
+      }
+    });
+    tl.to('.hint', { opacity: 0, duration: .1 }, 0)
+      .fromTo(row, { '--fs': () => m.start + 'px' }, { '--fs': () => m.end + 'px', duration: 1 }, 0)
+      .fromTo(row, { '--gap': '0em' }, { '--gap': GAP + 'em', duration: .8 }, .15);
+    tails.forEach((t, i) => tl.fromTo(t, { width: 0, clipPath: 'inset(-0.6em 0em -0.6em 0em)' }, { width: () => m.tw[i] + 'em', clipPath: 'inset(-0.6em -0.3em -0.6em -0.3em)', duration: .75 }, .2 + i * .06));
+    tl.to('.mark-sub .sub-a', { opacity: 0, duration: .25 }, .55)
+      .to('.mark-sub .sub-b', { opacity: 1, duration: .25 }, .7)
+      .to('.hero-copy', { opacity: 1, duration: .3 }, .9)
+      .to('.hero-cta', { opacity: 1, duration: .3 }, 1)
+      .to({}, { duration: .25 });
+
+    // verse lines draw in
+    gsap.utils.toArray('.sa .ln').forEach((ln, i) => {
+      gsap.fromTo(ln, { clipPath: 'inset(0 100% 0 0)' }, {
+        clipPath: 'inset(0 0% 0 0)', ease: 'none',
+        scrollTrigger: { trigger: '.verse', start: `top ${70 - i * 12}%`, end: `top ${30 - i * 12}%`, scrub: .5 }
+      });
+    });
+    gsap.fromTo('.verse .en, .verse cite', { opacity: 0 }, {
+      opacity: 1, ease: 'none',
+      scrollTrigger: { trigger: '.verse', start: 'top 20%', end: 'top 0%', scrub: .5 }
+    });
+
+    // manifesto words light up
+    const mp = document.getElementById('manifesto');
+    mp.innerHTML = mp.textContent.trim().split(/\s+/).map(w => `<span class="wd">${w}</span>`).join(' ');
+    gsap.to(mp.querySelectorAll('.wd'), {
+      opacity: 1, ease: 'none', stagger: .1,
+      scrollTrigger: { trigger: '.manifesto', start: 'top 70%', end: 'bottom 70%', scrub: .5 }
+    });
+
+    window.addEventListener('load', () => ScrollTrigger.refresh());
+    if (document.fonts) document.fonts.ready.then(() => ScrollTrigger.refresh());
+  }
+
+  /* ======================================================================
+     Simulated swarm run
+     ====================================================================== */
+  const net = document.getElementById('net');
+  const svg = document.getElementById('cables');
+  const logEl = document.getElementById('log');
+  const summary = document.getElementById('summary');
+  const runBtn = document.getElementById('run');
+  const friendBtn = document.getElementById('friend-toggle');
+  const promptIn = document.getElementById('prompt');
+  const css = getComputedStyle(root);
+  const C = k => css.getPropertyValue('--c-' + k).trim();
+  const nodes = {
+    plan: document.getElementById('n-plan'),
+    laptop: document.getElementById('n-laptop'),
+    thinkpad: document.getElementById('n-thinkpad'),
+    phone: document.getElementById('n-phone'),
+    old: document.getElementById('n-old'),
+    friend: document.getElementById('n-friend')
+  };
+  const workerKeys = ['laptop', 'thinkpad', 'phone', 'old', 'friend'];
+  const cableColor = { laptop: 'py', thinkpad: 'html', phone: 'docs', old: 'test', friend: 'py' };
+  const paths = {};
+  let friendOn = false, running = false;
+
+  workerKeys.forEach(k => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('class', 'cable' + (k === 'friend' ? ' off' : ''));
+    p.style.setProperty('--c', C(cableColor[k]));
+    p._live = 0;
+    svg.appendChild(p);
+    paths[k] = p;
+  });
+
+  function layout() {
+    const nr = net.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${nr.width} ${nr.height}`);
+    const pr = nodes.plan.getBoundingClientRect();
+    workerKeys.forEach(k => {
+      const r = nodes[k].getBoundingClientRect();
+      let d;
+      if (r.left > pr.right) { // side by side
+        const x1 = pr.right - nr.left, y1 = pr.top + pr.height / 2 - nr.top;
+        const x2 = r.left - nr.left, y2 = r.top + r.height / 2 - nr.top;
+        const dx = (x2 - x1) * .55;
+        d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+      } else { // stacked (small screens)
+        const x1 = pr.left + pr.width / 2 - nr.left, y1 = pr.bottom - nr.top;
+        const x2 = r.left + r.width / 2 - nr.left, y2 = r.top - nr.top;
+        const dy = (y2 - y1) * .6;
+        d = `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}`;
+      }
+      paths[k].setAttribute('d', d);
+    });
+  }
+  layout();
+  new ResizeObserver(layout).observe(net);
+  if (document.fonts) document.fonts.ready.then(layout);
+
+  function travel(k, label, color, back = false, dur = 620) {
+    return new Promise(res => {
+      const p = paths[k];
+      const el = document.createElement('span');
+      el.className = 'packet';
+      el.textContent = label;
+      el.style.setProperty('--c', C(color));
+      net.appendChild(el);
+      p._live++; p.classList.add('live');
+      const t0 = performance.now(), D = reduce ? 1 : dur;
+      const step = now => {
+        const k2 = Math.min(1, (now - t0) / D);
+        const e = k2 < .5 ? 2 * k2 * k2 : 1 - Math.pow(-2 * k2 + 2, 2) / 2;
+        const L = p.getTotalLength();
+        const pt = p.getPointAtLength((back ? 1 - e : e) * L);
+        el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -50%)`;
+        if (k2 < 1) requestAnimationFrame(step);
+        else { el.remove(); if (--p._live <= 0) { p._live = 0; p.classList.remove('live'); } res(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  function setState(k, text, cls) {
+    const n = nodes[k];
+    n.querySelector('.node-state').textContent = text;
+    n.classList.remove('busy', 'done', 'fail');
+    if (cls) n.classList.add(cls);
+  }
+  async function work(k, text, ms) {
+    const bar = nodes[k].querySelector('.node-bar i');
+    setState(k, text, 'busy');
+    bar.style.transition = 'none'; bar.style.transform = 'scaleX(0)';
+    void bar.offsetWidth;
+    bar.style.transition = `transform ${reduce ? 200 : ms}ms linear`; bar.style.transform = 'scaleX(1)';
+    await wait(ms);
+  }
+  const TAG = { plan: 'Planner', py: 'Python', html: 'HTML', css: 'CSS', docs: 'Docs', test: 'Tests', pr: 'PR agent' };
+  function log(kind, text) {
+    const empty = logEl.querySelector('.empty'); if (empty) empty.remove();
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = 'tag'; tag.textContent = TAG[kind];
+    tag.style.setProperty('--c', C(kind === 'pr' ? 'plan' : kind));
+    const msg = document.createElement('span'); msg.textContent = text;
+    li.append(tag, msg); logEl.appendChild(li);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  async function job(k, kind, file, verb, ms, name) {
+    await travel(k, file, kind);
+    log(kind, `${name} is writing ${file}`);
+    await work(k, `${verb} ${file}`, ms);
+    setState(k, `Finished ${file}`, 'done');
+    await travel(k, file, kind, true, 520);
+  }
+
+  async function run() {
+    if (running) return;
+    running = true;
+    runBtn.disabled = friendBtn.disabled = promptIn.disabled = true;
+    logEl.innerHTML = ''; summary.textContent = '';
+    workerKeys.forEach(k => { if (k !== 'friend' || friendOn) setState(k, 'Ready'); });
+    const friend = friendOn;
+    const ask = promptIn.value.trim() || 'Add a signup page with email confirmation';
+
+    setState('plan', 'Planning', 'busy');
+    log('plan', `Reading "${ask}"`);
+    await work('plan', 'Splitting into jobs', 1300);
+    log('plan', `Split into 6 jobs. ${friend ? 'Four' : 'Three'} can start right away.`);
+    setState('plan', 'Handing out jobs', 'done');
+
+    const lanes = [
+      (async () => {
+        await job('thinkpad', 'html', 'signup.html', 'Writing', 1500, 'ThinkPad');
+        await job('thinkpad', 'css', 'signup.css', 'Writing', 1400, 'ThinkPad');
+        setState('thinkpad', 'Done', 'done');
+      })(),
+      (async () => {
+        await job('laptop', 'py', 'api/signup.py', 'Writing', 1800, 'Your laptop');
+        if (!friend) await job('laptop', 'py', 'api/email.py', 'Writing', 1700, 'Your laptop');
+        setState('laptop', 'Done', 'done');
+      })(),
+      (async () => {
+        await wait(250);
+        await job('phone', 'docs', 'README.md', 'Writing', 1300, 'Phone');
+        setState('phone', 'Done', 'done');
+      })()
+    ];
+    if (friend) lanes.push((async () => {
+      await wait(150);
+      await job('friend', 'py', 'api/email.py', 'Writing', 1700, "Friend's PC");
+      setState('friend', 'Done', 'done');
+    })());
+    await Promise.all(lanes);
+
+    // tests, one failure, a fix, tests again
+    const fixer = friend ? 'friend' : 'laptop';
+    await travel('old', '12 tests', 'test');
+    log('test', 'Running 12 tests on the 2014 laptop');
+    await work('old', 'Running 12 tests', 1300);
+    setState('old', '11 of 12 passed', 'fail');
+    log('test', '11 of 12 passed. test_confirm_email failed: the email was sent before the user was saved.');
+    await travel('old', 'error', 'test', true, 520);
+    log('plan', 'Sent the failure back to Python with the error attached');
+    await job(fixer, 'py', 'api/email.py', 'Fixing', 1300, friend ? "Friend's PC" : 'Your laptop');
+    setState(fixer, 'Done', 'done');
+    log('pr', 'Added to the mistakes list: save the user before sending email');
+    await travel('old', '12 tests', 'test');
+    await work('old', 'Running 12 tests', 1100);
+    setState('old', '12 of 12 passed', 'done');
+    log('test', '12 of 12 passed');
+    await travel('old', 'results', 'test', true, 520);
+
+    await work('plan', 'Reviewing the changes', 1100);
+    setState('plan', 'Ready to merge', 'done');
+    log('plan', 'Reviewed the changes. Ready to merge.');
+    summary.textContent = `Done on ${friend ? 5 : 4} devices. 12 of 12 tests passing. 0 requests to the cloud.${friend ? ' The two Python jobs ran side by side.' : ''}`;
+
+    runBtn.textContent = 'Run again';
+    runBtn.disabled = friendBtn.disabled = promptIn.disabled = false;
+    running = false;
+  }
+  document.getElementById('prompt-form').addEventListener('submit', e => { e.preventDefault(); run(); });
+
+  friendBtn.addEventListener('click', () => {
+    if (running) return;
+    friendOn = !friendOn;
+    friendBtn.setAttribute('aria-pressed', String(friendOn));
+    friendBtn.textContent = friendOn ? "Remove friend's PC" : "Add a friend's PC";
+    nodes.friend.classList.toggle('is-off', !friendOn);
+    paths.friend.classList.toggle('off', !friendOn);
+    setState('friend', friendOn ? 'Connected over Wi-Fi' : 'Not connected');
+  });
+
+  /* ======================================================================
+     Finale: type the release command when it scrolls into view
+     ====================================================================== */
+  const cmd = document.querySelector('.term-cmd');
+  if (cmd && !reduce && 'IntersectionObserver' in window) {
+    const full = cmd.dataset.type; cmd.textContent = '';
+    const io = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return;
+      io.disconnect();
+      let i = 0;
+      const t = setInterval(() => { cmd.textContent = full.slice(0, ++i); if (i >= full.length) clearInterval(t); }, 70);
+    }, { threshold: .6 });
+    io.observe(cmd);
+  }
+})();
+</script>
+</body>
+</html>
