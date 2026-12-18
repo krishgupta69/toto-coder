@@ -1,0 +1,62 @@
+# TOTO Coder
+
+**Team Of Tiny Offline coders.** A fully local AI coding tool. A planner model splits a coding request into small jobs, small specialist models write the code in parallel on the devices you own (laptops, old laptops, phones, a friend's PC on the same Wi-Fi), and tests check every change. Nothing goes to the cloud.
+
+Read these before you start any work:
+- `docs/PLAN.md`: the build plan, phase by phase, with acceptance checks. **Only work on the current phase.**
+- `docs/ARCHITECTURE.md`: components, data formats and how a run flows.
+- `docs/DECISIONS.md`: every decision made so far and why. Add to it.
+
+## Non-negotiables
+
+1. **No cloud at runtime.** Never call a hosted LLM API, analytics or telemetry from product code. Network traffic goes only to the local network or to addresses the user configured.
+2. **Runs on modest hardware.** Everything must work CPU-only on an 8 GB laptop with a small model (slow is fine). GPUs are a bonus, never a requirement.
+3. **Cross-platform.** Windows, macOS and Linux. Use `pathlib`, no shell-only tricks in product code.
+4. **Generated code is untrusted.** Model-written code and tests run only inside the sandbox (see ARCHITECTURE.md). A worker never reads or writes outside its job workspace.
+5. **Tests never need a model or GPU.** Use `FakeModelClient` with scripted responses so `pytest` runs anywhere in seconds.
+6. **Krish must be able to explain every choice.** Any non-trivial decision (library, protocol, algorithm, trade-off) gets an entry in `docs/DECISIONS.md`: what, why, what else was considered. Keep it in plain words.
+
+## Stack
+
+- Python 3.11+, managed with `uv`. Package lives in `toto/`.
+- Inference: `llama.cpp` (`llama-server`, OpenAI-compatible API, parallel slots, JSON-schema output, LoRA adapters). Ollama works as an alternative backend through the same OpenAI-compatible client. Never hardcode model names; they come from `toto.toml`.
+- Coordinator and worker APIs: FastAPI + uvicorn, `httpx` for clients, `pydantic` v2 for every wire format.
+- LAN discovery: `zeroconf` (mDNS, service `_toto._tcp.local.`).
+- CLI: Typer. Logging: stdlib `logging`, no `print` in library code.
+- Lint and format: `ruff`. Tests: `pytest`, `pytest-asyncio`.
+
+## Commands
+
+```bash
+uv sync                      # install
+uv run pytest                # tests (must pass before every commit)
+uv run ruff check . && uv run ruff format .
+uv run toto scan             # hardware scan + recommended model tier
+uv run toto run "add a signup page" --repo ./some-project
+```
+
+## Repo layout
+
+```
+index.html        landing page (static). Do not edit unless asked.
+toto/             the product package
+tests/            unit and integration tests (no real models)
+benchmarks/       benchmark tasks and harness
+training/         LoRA / fine-tuning notebooks and scripts (own requirements)
+docs/             PLAN, ARCHITECTURE, DECISIONS, RESULTS
+```
+
+## How to work here
+
+- Start each phase in plan mode: read the phase in `docs/PLAN.md`, propose a short plan, wait for a go-ahead, then build.
+- Build in small steps. After each step: run tests and ruff, then commit.
+- When a phase is done: tick its boxes in `docs/PLAN.md`, update `docs/DECISIONS.md`, and summarise what changed and how to try it.
+- Ask before adding heavy dependencies (torch, transformers, etc.) to `toto/`. Training-only libraries go in `training/`.
+- Prefer boring, well-known libraries over clever ones. Keep functions small and typed.
+- If a requirement in this file blocks you, stop and ask. Don't quietly work around it.
+
+## Git
+
+- Small commits with clear messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
+- **No AI attribution anywhere:** no `Co-Authored-By` trailers, no "Generated with" lines in commits, PRs or files. Commits are authored by Krish only.
+- Never commit model files (`*.gguf`, `*.safetensors`), `.toto/` run data or secrets.

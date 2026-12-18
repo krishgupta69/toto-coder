@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keep commits credited to the author only: strip AI attribution lines.
+# Enable once per clone:  git config core.hooksPath .githooks
+sed -i.bak \
+  -e '/^[Cc]o-[Aa]uthored-[Bb]y:.*anthropic\.com/d' \
+  -e '/^[Cc]o-[Aa]uthored-[Bb]y: Claude/d' \
+  -e '/Generated with \[Claude Code\]/d' \
+  "$1" && rm -f "$1.bak"

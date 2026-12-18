@@ -6,7 +6,7 @@ Small AI models on the laptops, phones and PCs you already own, coding together 
 
 > Releasing soon.
 
-This repo holds the coming-soon page.
+This repo holds the coming-soon page and the build plan for the product.
 
 ## The idea
 
@@ -38,3 +38,17 @@ npx serve .
 ## Deploy
 
 It's a static site, so any static host works: Netlify, Vercel, GitHub Pages, or Render (publish directory `.`, no build command).
+
+## Building it
+
+- `CLAUDE.md`: rules and stack for the coding agent working on this repo
+- `docs/PLAN.md`: the build plan, phase by phase, with acceptance checks
+- `docs/ARCHITECTURE.md`: how the coordinator, workers and sandbox fit together
+- `docs/DECISIONS.md`: every design decision and why
+
+After cloning, run this once so commits keep only your name:
+
+```bash
+git config core.hooksPath .githooks
+```
+

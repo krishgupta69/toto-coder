@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# TOTO run data and models
+.toto/
+models/
+*.gguf
+*.safetensors
+*.bin
+
+# Local config and secrets
+toto.toml
+.env
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
