@@ -37,3 +37,15 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 ### D7. Specialists start as prompts, LoRA only when it measurably wins
 - **Chose:** prompt profiles first; a LoRA adapter replaces one only if it beats it on that specialist's eval set.
 - **Why:** prompting is free and often good enough; training without measurement is guessing.
+
+### D8. Train on Colab, store on Hugging Face, fetch on demand
+- **Chose:** train adapters on Colab GPUs, keep them in private Hugging Face repos, and let each device download only what its roles need into a capped cache.
+- **Why:** no GPU needed at home for training, devices with small disks stay usable, and updating a specialist is just a new revision. Downloading model files is the only internet use; no user code is ever uploaded.
+- **Trade-off:** first run needs internet and takes time per download. Fixed by LAN sharing from the coordinator and offline mode after the first pull.
+- **Considered:** shipping models with the app (huge installs), Google Drive as the model store (no versioning, awkward downloads).
+
+### D9. One shared base model + LoRA adapters, not one full model per specialist
+- **Chose:** all specialists share one base GGUF; each specialist is a small LoRA adapter loaded with `--lora`.
+- **Why:** about 2.3 GB per device for six specialists instead of about 12 GB, and adapters can be swapped without reloading the base.
+- **Trade-off:** all specialists must be trained on the same base model; changing the base means retraining every adapter.
+

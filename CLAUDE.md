@@ -9,7 +9,7 @@ Read these before you start any work:
 
 ## Non-negotiables
 
-1. **No cloud at runtime.** Never call a hosted LLM API, analytics or telemetry from product code. Network traffic goes only to the local network or to addresses the user configured.
+1. **No cloud at runtime.** Never call a hosted LLM API, analytics or telemetry from product code. Network traffic goes only to the local network or to addresses the user configured. The one internet exception: **downloading model files** from the model registry in `toto.toml` (Hugging Face by default). Nothing is ever uploaded, and once models are cached TOTO works fully offline.
 2. **Runs on modest hardware.** Everything must work CPU-only on an 8 GB laptop with a small model (slow is fine). GPUs are a bonus, never a requirement.
 3. **Cross-platform.** Windows, macOS and Linux. Use `pathlib`, no shell-only tricks in product code.
 4. **Generated code is untrusted.** Model-written code and tests run only inside the sandbox (see ARCHITECTURE.md). A worker never reads or writes outside its job workspace.
@@ -59,4 +59,4 @@ docs/             PLAN, ARCHITECTURE, DECISIONS, RESULTS
 
 - Small commits with clear messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
 - **No AI attribution anywhere:** no `Co-Authored-By` trailers, no "Generated with" lines in commits, PRs or files. Commits are authored by Krish only.
-- Never commit model files (`*.gguf`, `*.safetensors`), `.toto/` run data or secrets.
+- Never commit model files (`*.gguf`, `*.safetensors`), `.toto/` run data or secrets. Hugging Face tokens come from the `HF_TOKEN` environment variable or the OS keyring, never from files in the repo.

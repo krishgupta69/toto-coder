@@ -32,6 +32,7 @@ Goal: one laptop, one local model server with parallel slots, several workers at
 - [ ] Apply diffs on a new branch `toto/run-<id>` with `git apply --3way`. On conflict, re-queue the job with the conflict attached
 - [ ] Run each job's check (tests, lint, or command) in the sandbox. On failure, send the job back with the error, max 2 retries
 - [ ] Planner review of the final combined diff; write `.toto/runs/<id>/report.md` (jobs, retries, timings, tokens)
+- [ ] Model manager: registry in `toto.toml`, `toto models list | pull | prune`, download with `huggingface_hub`, pinned revision + sha256 check, `cache_max_gb` with least-recently-used deletion, offline mode once cached
 - [ ] `toto run "<request>" --repo <path>`
 
 Acceptance:
@@ -59,6 +60,7 @@ Goal: old laptops, a phone and friends' PCs join the team.
 - [ ] Capability-aware scheduling: big jobs to big devices, tests to the test-runner device, nothing to a device that can't fit the model
 - [ ] Test-runner-only role for devices too weak for AI
 - [ ] `toto devices` lists connected devices, roles and current jobs
+- [ ] LAN model sharing: workers fetch model files from the coordinator's cache first, Hugging Face only as a fallback
 
 Acceptance:
 - Two machines on one Wi-Fi finish a benchmark task together
@@ -85,10 +87,12 @@ Acceptance:
 - [ ] Workers reachable over Tailscale (just another address), still with pairing + token
 - [ ] Sandbox hardening for lent devices: Docker required, no network, read-only base, CPU/memory limits
 
-## Phase 7: Training your own specialists
+## Phase 7: Training your own specialists (Colab -> Hugging Face -> devices)
 
-- [ ] Export finished runs into training data: (job + context -> accepted diff), plus mistakes as before/after pairs
-- [ ] `training/`: Colab notebook to train a LoRA with Unsloth on a small coder model, export to GGUF
+- [ ] Export finished runs into training data: (job + context -> accepted diff), plus mistakes as before/after pairs. Upload datasets to a **private** Hugging Face dataset repo
+- [ ] `training/toto_lora.ipynb`: Colab notebook. Unsloth QLoRA on the shared 3B base, one run per specialist, checkpoints saved to Google Drive
+- [ ] Convert each adapter with llama.cpp `convert_lora_to_gguf.py` inside Colab (keeps it private) and upload to `krishgupta69/toto-lora-<specialist>` (private)
+- [ ] `toto models publish` helper prints the registry entry (repo, file, revision, sha256) to paste into `toto.toml`
 - [ ] Results go through the Phase 4 eval gate before any worker uses them
 
 ---

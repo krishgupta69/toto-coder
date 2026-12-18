@@ -95,6 +95,40 @@ Mistake log line (`.toto/mistakes.jsonl`):
 
 Model names live in `toto.toml`, never in code.
 
+## Models: trained on Colab, stored on Hugging Face, fetched on demand
+
+```
+Colab (GPU)                    Hugging Face (private repos)         Your devices
+train LoRA per specialist  ->  toto-lora-css.gguf  (tens of MB)  ->  toto models pull
+convert to GGUF adapter        toto-lora-python.gguf ...            cache with a size cap
+upload                         base model: pinned upstream repo     llama-server -m base --lora css
+```
+
+- **One base model + small adapters.** Every specialist shares one base GGUF (about 2 GB for 3B). Each specialist is a LoRA adapter of tens of MB. Six merged models would cost about 12 GB per device; base + six adapters costs about 2.3 GB.
+- **Registry in `toto.toml`.** Each model entry pins a repo, a file, a revision (commit hash) and a sha256. TOTO refuses files whose hash doesn't match.
+- **Fetch on demand.** A device downloads only the base model and the adapters for its roles, when it first needs them (`huggingface_hub.hf_hub_download`). Then `llama-server -m base.gguf --lora <adapter>.gguf`. Adapters can be swapped at runtime through the server's `/lora-adapters` endpoint.
+- **Cache with a cap.** `cache_max_gb` per device. Least-recently-used files are deleted first. `toto models list | pull | prune`.
+- **Download once, share on the LAN.** The coordinator caches models and serves them to workers over the local network, so a friend's PC never needs your Hugging Face token or internet.
+- **Offline after the first pull.** With everything cached, TOTO runs with `HF_HUB_OFFLINE=1`.
+- **Safe formats only.** GGUF and safetensors. Never load pickle (`.bin`, `.pt`) weights.
+
+Example registry entry:
+
+```toml
+[models.base]
+repo = "<publisher>/<3B-coder-model>-GGUF"   # upstream, not re-uploaded
+file = "<model>-Q4_K_M.gguf"
+revision = "<commit hash>"
+sha256 = "<hash>"
+
+[models.lora_css]
+repo = "krishgupta69/toto-lora-css"           # private
+file = "toto-lora-css-f16.gguf"
+revision = "<commit hash>"
+sha256 = "<hash>"
+base = "base"
+```
+
 ## Sandbox
 
 - Preferred: Docker, `--network none`, CPU and memory limits, the job workspace mounted, everything else unreachable.
