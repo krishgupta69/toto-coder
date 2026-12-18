@@ -4,6 +4,38 @@ Work one phase at a time. A phase is done only when every acceptance check passe
 
 **Current phase: 0**
 
+## Ground rules for every phase
+
+**Use what's best at the time.** Model names, library versions and tools in these docs are starting points written in December 2026. At the start of each phase, check what's current (new model releases, new versions of llama.cpp, Unsloth, the Colab CLI and the libraries in CLAUDE.md), test the top 2 or 3 candidates on our own eval set, and pick by results. Record the date, what was tested and the winner in `docs/MODELS.md` (models) or `docs/DECISIONS.md` (everything else).
+
+**Every phase ships.** A phase isn't done until:
+- tests and ruff pass in CI on Windows, macOS and Linux
+- the README says what works now and how to try it
+- a 30 to 60 second demo clip or GIF is saved in `docs/demos/` (for posts and the resume)
+- `CHANGELOG.md` has an entry and the version is tagged `v0.<phase>.0`
+
+**Time budget** (rough, building with an agent a few hours a day):
+
+| Phase | Effort |
+|---|---|
+| 0 Scaffold | 1 to 2 days |
+| 1 One-machine swarm | 1 to 2 weeks |
+| 2 Benchmark | 3 to 5 days |
+| 3 Many devices | 1 to 2 weeks |
+| 4 Specialists | 1 week |
+| 5 PR agent | 1 week |
+| 6 Lending | 1 week |
+| 7 Training | 1 to 2 weeks |
+| 8 Speed and integrations | 1 to 2 weeks |
+
+**Resume-ready version = Phases 0 to 3:** a working one-laptop swarm, real benchmark numbers, and a two-device demo video.
+
+## Open decisions (Krish)
+
+- [ ] License: open source (MIT or Apache-2.0) or closed? Decide before the repo goes public.
+- [ ] When to make the repo public (needed for GitHub Pages, stars and the resume link).
+- [ ] Always write the full name "TOTO Coder" in public, because Datadog already has an AI model called Toto.
+
 ---
 
 ## Phase 0: Scaffold and hardware scan
@@ -16,6 +48,9 @@ Goal: a clean package that installs, has a CLI, and tells you what your machine 
 - [ ] `toto scan`: OS, CPU cores, RAM, GPU (NVIDIA via `nvidia-smi`, Apple Silicon unified memory, otherwise "none"), free disk
 - [ ] Model tier recommendation from available memory (table in ARCHITECTURE.md), printed as a role: planner, specialist, or test runner only
 - [ ] `ModelClient` interface (OpenAI-compatible chat completions with optional JSON schema) + `FakeModelClient` for tests
+- [ ] CI: GitHub Actions running ruff + pytest on Windows, macOS and Linux for every push
+- [ ] pre-commit hooks: ruff, and a secret scanner (gitleaks) so tokens can never be committed
+- [ ] `CHANGELOG.md`, version in `pyproject.toml`, empty `docs/MODELS.md` log
 
 Acceptance:
 - `uv run toto scan` prints a readable report on Windows, macOS and Linux
@@ -32,6 +67,7 @@ Goal: one laptop, one local model server with parallel slots, several workers at
 - [ ] Apply diffs on a new branch `toto/run-<id>` with `git apply --3way`. On conflict, re-queue the job with the conflict attached
 - [ ] Run each job's check (tests, lint, or command) in the sandbox. On failure, send the job back with the error, max 2 retries
 - [ ] Planner review of the final combined diff; write `.toto/runs/<id>/report.md` (jobs, retries, timings, tokens)
+- [ ] Speed: put the shared repo context first in every job prompt so the model server's prompt cache reuses it instead of re-reading it for each job
 - [ ] Model manager: registry in `toto.toml`, `toto models list | pull | prune`, download with `huggingface_hub`, pinned revision + sha256 check, `cache_max_gb` with least-recently-used deletion, offline mode once cached
 - [ ] `toto run "<request>" --repo <path>`
 
@@ -47,6 +83,8 @@ Goal: honest, repeatable numbers.
 - [ ] `toto bench` runs each task twice: **baseline** (the planner model does the whole task alone) vs **TOTO** (swarm)
 - [ ] Record pass rate, wall time, tokens generated per device, retries, cloud calls (must be 0), optional energy (Linux RAPL; else estimate)
 - [ ] Write results to `docs/RESULTS.md` with the exact hardware and model versions
+
+- [ ] Stretch: run a few dozen tasks from a well-known public coding benchmark so the numbers can be compared with other tools
 
 Acceptance: `docs/RESULTS.md` exists and anyone can rerun it with one command.
 
@@ -98,6 +136,15 @@ Acceptance:
 - [ ] `toto models publish` helper prints the registry entry (repo, file, revision, sha256) to paste into `toto.toml`
 - [ ] Results go through the Phase 4 eval gate before any worker uses them
 
+## Phase 8: Speed and integrations
+
+- [ ] Speculative decoding: a tiny draft model speeds up the planner (`llama-server` draft model option). Keep it only if `toto bench` shows a real speed-up
+- [ ] Phone worker: run a worker on Android through Termux with a llama.cpp build; a docs page with the exact steps
+- [ ] MCP server: expose tools like `toto_run` and `toto_status` so Claude Code, Cursor or Antigravity can hand jobs to your local swarm
+- [ ] OpenAI-compatible endpoint: other tools can talk to the whole swarm as if it were one model
+- [ ] Packaging: `uv tool install toto-coder` (and later a one-click Windows installer)
+- [ ] Re-run `toto bench` with the newest models and update `docs/RESULTS.md`
+
 ---
 
 ## Prompts to drive Claude Code
@@ -113,3 +160,6 @@ Finish a phase:
 
 Interview prep:
 > Explain the decisions in DECISIONS.md for this phase like an interviewer is asking me "why did you do it this way?"
+
+Check for something better:
+> Before we start this phase, search for the newest and best models and tools for what it needs. Test the top 2 or 3 on our eval set and log the results in docs/MODELS.md. Recommend one.
