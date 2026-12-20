@@ -2,7 +2,7 @@
 
 Seven days, one goal per day. A day is done only when its "Done when" checks pass. Tick boxes as you go.
 
-**Current day: 3**
+**Current day: 4**
 
 ## Rules for every day
 
@@ -48,7 +48,7 @@ Done when: unit tests (with `FakeModelClient`) cover valid and broken graphs, de
 - [x] Sandbox: run each job's check in Docker (`--network none`, CPU and memory limits) or, on your own machine only, a temp-dir subprocess with a timeout and a warning
 - [x] Failed check -> job goes back with the error, max 2 retries
 - [x] Planner reviews the final diff; report at `.toto/runs/<id>/report.md` (jobs, retries, timings, tokens)
-- [ ] `toto run "<request>" --repo <path>`
+- [x] `toto run "<request>" --repo <path>`
 - [x] 3 starter tasks in `benchmarks/tasks/`
 
 Done when: with a 3B coder model on CPU, `toto run` finishes the 3 starter tasks with their tests passing. Save a demo clip to `docs/demos/day3.gif`.

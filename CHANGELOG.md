@@ -18,6 +18,7 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - `toto run "<request>"` plans a request, does the jobs, checks and reviews them, and leaves the result on a new branch with a report. Your own files and branch aren't touched.
 - A Docker sandbox for every check, set up once with `toto sandbox build`.
 - Three starter tasks with hidden tests, run with `benchmarks/try_task.py`.
+- `qwen3.5:9b` is the suggested model for an 8 GB GPU. It plans and writes the code.
 
 ### Security
 

@@ -4,6 +4,7 @@ Living log, newest first. A model counts only after it ran on our own eval set. 
 
 | Date | Model (exact file) | Size | Device | Role | Pass rate | Tokens/s | Notes |
 |---|---|---|---|---|---|---|---|
+| 2026-12-21 | qwen3.5:9b (Q4_K_M, `56671c2ab938`) | 6.6 GB | RTX 4060 laptop, 8 GB | planner and worker | 14/18 hidden | 33 | **Picked** (D30). Whole runs with hidden tests, 8192 context, 88% on the GPU. |
 | 2026-12-20 | qwen2.5-coder:7b (Q4_K_M, `dae161e27b0e`) | 4.7 GB | RTX 4060 laptop, 8 GB | worker, whole files | 12/18 | see below | **Now does both roles** (D25). A usable change every time; all 6 misses were the same `slugify` bug with accents. |
 | 2026-12-20 | granite4.2:3b (Q4_K_M, `40577dc168a3`) | 2.2 GB | RTX 4060 laptop, 8 GB | worker, whole files | 6/18 | see below | Good pages, but no correct bug fix or `slugify`. Suggested only for small devices. |
 | 2026-12-20 | qwen2.5-coder:7b (Q4_K_M, `dae161e27b0e`) | 4.7 GB | RTX 4060 laptop, 8 GB | planner | 8/15 | 49 | **Picked as planner.** Every plan right, fits fully on the GPU. Its diffs replaced a line with the same line, so they applied but fixed nothing. |
@@ -47,3 +48,19 @@ The Day 1 test asked for diffs. On Day 3 we compared that with asking for whole 
 | Bug fix correct | **6/6** | 0/6 |
 | Signup page correct | **6/6** | **6/6** |
 | Time for all 18 | 72 s | 78 s |
+
+## Third test, whole runs with hidden tests (Day 3)
+
+Each run is a complete `toto run`: plan, jobs, checks in the Docker sandbox, review, then the hidden tests. The first three tasks are the starter tasks; the other three were written only for this test and aren't in the benchmark. One model did everything, without thinking, with the Day 3 prompts.
+
+| Task | qwen2.5-coder 7B (16384 context) | qwen3.5 9B (8192 context) |
+|---|---|---|
+| `slugify` | 0/8 | 3/3 |
+| bug fix | 1/1 | 3/3 |
+| signup page | 1/1 | 3/3 |
+| `parse_duration` | 0/8 | 1/3 |
+| `merge_ranges` | 3/4 | 3/3 |
+| `shorten` | 0/4 | 1/3 |
+| Time per run | about 20 to 75 s | about 30 to 440 s |
+
+The 7B column mixes runs from two prompt versions, so read it as "rarely passes" rather than as exact numbers. The 9B is slower because about 12% of it doesn't fit on an 8 GB GPU.

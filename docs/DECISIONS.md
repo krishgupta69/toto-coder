@@ -138,6 +138,7 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Considered:** diffs only, as first planned (too many failed tries), search-and-replace blocks (still needs exact copying).
 
 ### D25. On one computer, one model does everything
+*The model changed later, see D30.*
 - **Chose:** the example config has only `[models.planner]`, and that model also writes the code. A separate `[models.worker]` is for small devices.
 - **Why:** with whole files (D24), the 7B made a usable change 18 times out of 18 and fixed the bug 6 out of 6 times. Granite 4.2 3B managed 17 of 18, but got the fix right 0 out of 6 times. One model also means nothing has to be swapped in and out of an 8 GB GPU.
 - **What we learned:** the Day 1 test asked for diffs, which is the format Granite happened to be good at. How you ask a model matters as much as which model you pick.
@@ -163,3 +164,9 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Chose:** when the planner makes a separate tests job for one code job, TOTO merges the two.
 - **Why:** a tests job may only change the tests. If it finds a bug in the code, nobody can fix it and the run fails. Telling the planner in its prompt didn't work, so the code does it.
 - **Trade-off:** one bigger job instead of two that could be shared out. The model also marks its own homework, which is why the benchmark uses hidden tests.
+
+### D30. Qwen 3.5 9B does everything, with 8192 tokens of context
+- **Chose:** `qwen3.5:9b` for planning and writing code, without thinking, with an 8192-token context.
+- **Why:** in whole runs checked by hidden tests it passed 14 of 18, against about 1 in 8 for Qwen2.5-Coder 7B. The 7B couldn't write a correct `slugify`, even when the failing test told it what was wrong.
+- **Trade-off:** it is slower. At 8192 tokens about 88% of it fits on an 8 GB GPU and it writes about 33 tokens a second, against 50 for the 7B. With 16384 tokens only 77% fits and it drops to 24. Bigger repos may not fit in 8192 tokens; TOTO then stops with a clear error instead of losing text.
+- **Considered:** MiMo V2.6 9B, which is built on it (needs a newer Ollama than this laptop has), thinking mode (many more tokens per job; not tested yet).
