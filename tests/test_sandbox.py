@@ -175,8 +175,8 @@ def test_links_are_not_packed(project: Path, tmp_path: Path) -> None:
         with tarfile.open(fileobj=archive) as tar:
             names = tar.getnames()
 
-    assert "./app.py" in names
-    assert "./link" not in names
+    assert "app.py" in names
+    assert "link" not in names
 
 
 def test_a_huge_project_is_refused(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

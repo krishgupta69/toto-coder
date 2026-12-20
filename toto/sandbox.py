@@ -241,7 +241,9 @@ def _pack(workspace: Path, archive: IO[bytes]) -> None:
         return item
 
     with tarfile.open(fileobj=archive, mode="w") as tar:
-        tar.add(workspace, arcname=".", filter=keep)
+        # Not the folder itself: the user in the container may not change the settings of /work.
+        for item in sorted(workspace.iterdir()):
+            tar.add(item, arcname=item.name, filter=keep)
     archive.seek(0)
 
 
