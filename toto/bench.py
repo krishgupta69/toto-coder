@@ -22,13 +22,13 @@ from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 from pydantic import BaseModel
 
 from toto import __version__, hardware
-from toto.config import OllamaModel, TotoConfig
+from toto.config import FeatureSettings, OllamaModel, TotoConfig
 from toto.devices import THIS_COMPUTER, Devices
 from toto.diffs import Workspace
 from toto.git import GitError, git, git_text
@@ -41,8 +41,12 @@ from toto.sandbox import IMAGE, SandboxMode, run_check
 
 logger = logging.getLogger(__name__)
 
-Mode = Literal["baseline", "toto"]
-MODES: tuple[Mode, ...] = ("baseline", "toto")
+# "baseline" or a TOTO variant: "toto", or "toto" plus the features switched on, like
+# "toto+specialists". Each record lists its variants and what each had switched on.
+Mode = str
+BASELINE = "baseline"
+TOTO = "toto"
+MODES: tuple[Mode, ...] = (BASELINE, TOTO)
 
 # -P, -c and --confcutdir: nothing on the branch, such as a file called pytest.py or conftest.py,
 # can change how the hidden tests run.
@@ -106,6 +110,23 @@ class Record(BaseModel):
     repeat: int
     tasks: list[Task]
     results: list[Result]
+    variants: dict[str, FeatureSettings] = {TOTO: FeatureSettings()}
+    command: str = ""
+
+    @property
+    def modes(self) -> list[Mode]:
+        return [BASELINE, *self.variants]
+
+
+def feature_variants(base: FeatureSettings) -> dict[str, FeatureSettings]:
+    """TOTO with every combination of specialists and the PR agent; other settings as given."""
+    variants = {}
+    for specialists in (False, True):
+        for review in (False, True):
+            name = TOTO + "+specialists" * specialists + "+review" * review
+            update = {"specialists": specialists, "review": review}
+            variants[name] = base.model_copy(update=update)
+    return variants
 
 
 def load_tasks(folder: Path, names: Sequence[str] = ()) -> list[Task]:
@@ -163,8 +184,14 @@ async def bench(
     repeat: int,
     on_progress: Callable[[str], None] = lambda line: None,
     devices: bool = False,
+    variants: dict[str, FeatureSettings] | None = None,
+    command: str = "",
 ) -> Record:
-    """Run every task in both modes `repeat` times, with paired devices if `devices`."""
+    """Run every task as the baseline and as each TOTO variant, `repeat` times.
+
+    The variants default to TOTO with the features in `config`. With `devices`, paired devices
+    take jobs too.
+    """
     record = Record(
         date=f"{datetime.now():%Y-%m-%d}",
         toto_version=__version__,
@@ -176,6 +203,8 @@ async def bench(
         repeat=repeat,
         tasks=tasks,
         results=[],
+        variants=variants or {TOTO: config.features},
+        command=command or f"uv run toto bench --repeat {repeat}",
     )
     await _warm_up(config)
     async with _network(config, devices, on_progress) as network:
@@ -207,14 +236,17 @@ async def _run_all(
     record: Record,
     network: Devices | None,
 ) -> None:
+    modes = record.modes
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         for number in range(1, repeat + 1):
             for task in tasks:
                 # Taking turns going first, so neither mode always gets a warm model.
-                for mode in MODES if number % 2 else reversed(MODES):
+                for mode in modes if number % 2 else reversed(modes):
                     repo = set_up(folder, task.name, Path(temp) / f"{task.name}-{mode}-{number}")
                     on_progress(f"{task.name} ({mode}, run {number} of {repeat})...")
-                    result = await _measure(config, folder, task, mode, number, repo, network)
+                    features = record.variants.get(mode, FeatureSettings())  # baseline: none
+                    run_config = config.model_copy(update={"features": features})
+                    result = await _measure(run_config, folder, task, mode, number, repo, network)
                     record.results.append(result)
                     verdict = "passed" if result.passed else "failed"
                     on_progress(f"  hidden tests {verdict} in {result.seconds:.0f} s")
@@ -242,7 +274,7 @@ async def _measure(
     options: dict[str, Any] = {"devices": network, "parallel": 32} if network else {}
     with count_cloud_calls() as calls, PowerMeter() as gpu, CpuEnergy() as cpu:
         started = time.perf_counter()
-        report = await run(task.request, repo, config, single_job=mode == "baseline", **options)
+        report = await run(task.request, repo, config, single_job=mode == BASELINE, **options)
         seconds = time.perf_counter() - started
     passed = False
     if report.branch:
@@ -433,18 +465,19 @@ def _ollama_version(base_url: str) -> str | None:
 def render_results(record: Record) -> str:
     """Write RESULTS.md from a record. Everything in it comes from the numbers."""
     tasks = {task.name: task for task in record.tasks}
-    by_mode = {mode: [r for r in record.results if r.mode == mode] for mode in MODES}
+    modes = record.modes
+    by_mode = {mode: [r for r in record.results if r.mode == mode] for mode in modes}
     unseen = {name for name, task in tasks.items() if not task.used_in_development}
     # Tasks used while developing the prompts flatter TOTO, so the rest get their own line.
     split = 0 < len(unseen) < len(tasks)
-    on_unseen = {mode: [r for r in by_mode[mode] if r.task in unseen] for mode in MODES}
+    on_unseen = {mode: [r for r in by_mode[mode] if r.task in unseen] for mode in modes}
     hw = record.hardware
     gpus = ", ".join(f"{gpu.name} ({gpu.vram_gb} GB)" for gpu in hw.gpus) or "no GPU"
     lines = [
         "# Results",
         "",
-        f"Measured on {record.date} with `uv run toto bench --repeat {record.repeat}`, which "
-        "also writes this file. Raw numbers are in `.toto/bench/`.",
+        f"Measured on {record.date} with `{record.command}`, which also writes this file. "
+        "Raw numbers are in `.toto/bench/`.",
         "",
         "**Baseline:** the model plans, then does the whole request as one job. **TOTO:** the "
         "plan's jobs run separately, then everything is checked together and reviewed. Both use "
@@ -458,11 +491,15 @@ def render_results(record: Record) -> str:
         *(f"- Model for {role}: {model}" for role, model in record.models.items()),
         f"- Ollama {record.ollama_version or 'version unknown'}, sandbox: {record.sandbox}",
         f"- TOTO {record.toto_version} at commit `{record.commit}`",
+        *(
+            f"- {_label(mode)}: {_switched_on(features)}"
+            for mode, features in record.variants.items()
+        ),
         "",
         "## Summary",
         "",
-        "| | Baseline | TOTO |",
-        "|---|---|---|",
+        "| | " + " | ".join(_label(mode) for mode in modes) + " |",
+        "|---" * (len(modes) + 1) + "|",
         _row("Hidden tests passed", by_mode, _pass_rate),
         *([_row("Passed, unseen tasks only", on_unseen, _pass_rate)] if split else []),
         _row("Median time", by_mode, lambda rs: f"{_median([r.seconds for r in rs]):.0f} s"),
@@ -475,23 +512,46 @@ def render_results(record: Record) -> str:
         "",
         "## Per task",
         "",
-        "| Task | Kind | Baseline passed | TOTO passed | Baseline time | TOTO time |",
-        "|---|---|---|---|---|---|",
+        *_task_table(tasks, modes, by_mode),
     ]
-    for name, task in tasks.items():
-        runs = {m: [r for r in by_mode[m] if r.task == name] for m in MODES}
-        mark = " *" if task.used_in_development else ""
-        lines.append(
-            f"| {name}{mark} | {task.kind} | {_pass_rate(runs['baseline'])} | "
-            f"{_pass_rate(runs['toto'])} | "
-            f"{_median([r.seconds for r in runs['baseline']]):.0f} s | "
-            f"{_median([r.seconds for r in runs['toto']]):.0f} s |"
-        )
     if any(task.used_in_development for task in tasks.values()):
         lines += ["", "\\* Used while the prompts were being developed, so not unseen."]
     findings = _findings(by_mode, on_unseen if split else None)
     lines += ["", "## What this shows", "", *findings, ""]
     return "\n".join(lines)
+
+
+def _task_table(
+    tasks: dict[str, Task], modes: list[Mode], by_mode: dict[Mode, list[Result]]
+) -> list[str]:
+    """Pass rates per task, with times when there are only two modes to compare."""
+    with_times = len(modes) == 2
+    header = [f"{_label(mode)} passed" for mode in modes]
+    if with_times:
+        header += [f"{_label(mode)} time" for mode in modes]
+    lines = [
+        f"| Task | Kind | {' | '.join(header)} |",
+        "|---" * (len(header) + 2) + "|",
+    ]
+    for name, task in tasks.items():
+        runs = {mode: [r for r in by_mode[mode] if r.task == name] for mode in modes}
+        cells = [_pass_rate(runs[mode]) for mode in modes]
+        if with_times:
+            cells += [f"{_median([r.seconds for r in runs[mode]]):.0f} s" for mode in modes]
+        mark = " *" if task.used_in_development else ""
+        lines.append(f"| {name}{mark} | {task.kind} | {' | '.join(cells)} |")
+    return lines
+
+
+def _label(mode: Mode) -> str:
+    """ "toto+specialists+review" -> "TOTO + specialists + review"."""
+    first, *rest = mode.split("+")
+    return " + ".join([{"baseline": "Baseline", "toto": "TOTO"}.get(first, first), *rest])
+
+
+def _switched_on(features: FeatureSettings) -> str:
+    on = [name for name, value in features.model_dump().items() if value]
+    return "with " + ", ".join(on) if on else "no extra features"
 
 
 def _findings(
@@ -502,6 +562,7 @@ def _findings(
     if not base or not toto:
         return ["- Only one mode ran, so there is nothing to compare."]
     passed = {mode: sum(r.passed for r in by_mode[mode]) for mode in MODES}
+    extra = [mode for mode in by_mode if mode not in MODES]
     if passed["toto"] > passed["baseline"]:
         verdict = f"TOTO passed {passed['toto'] - passed['baseline']} more runs than the baseline"
     elif passed["toto"] < passed["baseline"]:
@@ -527,7 +588,8 @@ def _findings(
         findings.append(f"- Only TOTO ever passed: {', '.join(wins)}.")
     if losses:
         findings.append(f"- Only the baseline ever passed: {', '.join(losses)}.")
-    calls = sum(r.cloud_calls for r in base + toto)
+    findings += [_variant_finding(mode, by_mode, on_unseen) for mode in extra]
+    calls = sum(r.cloud_calls for results in by_mode.values() for r in results)
     findings.append(
         "- No run connected to anything outside this computer and its network."
         if not calls
@@ -542,8 +604,26 @@ def _findings(
     return findings
 
 
+def _variant_finding(
+    mode: Mode, by_mode: dict[Mode, list[Result]], on_unseen: dict[Mode, list[Result]] | None
+) -> str:
+    """How a TOTO variant did next to plain TOTO, which has none of the extra features."""
+    runs, plain = by_mode[mode], by_mode[TOTO]
+    line = (
+        f"- {_label(mode)} passed {sum(r.passed for r in runs)} of {len(runs)} runs, against "
+        f"{sum(r.passed for r in plain)} for plain TOTO"
+    )
+    if on_unseen and on_unseen.get(mode):
+        line += (
+            f" ({sum(r.passed for r in on_unseen[mode])} against "
+            f"{sum(r.passed for r in on_unseen[TOTO])} on the unseen tasks)"
+        )
+    ratio = _median([r.seconds for r in runs]) / max(_median([r.seconds for r in plain]), 1)
+    return f"{line}. Its median run took {ratio:.1f} times as long."
+
+
 def _row(label: str, by_mode: dict[Mode, list[Result]], show: Callable[[list[Result]], str]) -> str:
-    return f"| {label} | {show(by_mode['baseline'])} | {show(by_mode['toto'])} |"
+    return f"| {label} | {' | '.join(show(results) for results in by_mode.values())} |"
 
 
 def _pass_rate(results: list[Result]) -> str:
@@ -590,7 +670,10 @@ def run_bench(
     repeat: int,
     on_progress: Callable[[str], None],
     devices: bool = False,
+    variants: dict[str, FeatureSettings] | None = None,
+    command: str = "",
 ) -> Record:
     """Run the benchmark from synchronous code, such as the command line."""
     tasks = load_tasks(folder, names)
-    return asyncio.run(bench(config, folder, tasks, repeat, on_progress, devices))
+    work = bench(config, folder, tasks, repeat, on_progress, devices, variants, command)
+    return asyncio.run(work)

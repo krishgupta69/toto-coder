@@ -11,7 +11,7 @@ import pytest
 from toto import bench, hardware
 from toto import devices as devices_module
 from toto import run as run_module
-from toto.config import TotoConfig
+from toto.config import FeatureSettings, TotoConfig
 from toto.graph import Check, LintCheck, PytestCheck, Task, TaskGraph
 from toto.models.client import FakeModelClient
 from toto.planner import as_one_job
@@ -276,3 +276,34 @@ def test_tokens_are_counted_for_the_device_that_used_them() -> None:
     report.jobs = [job]
 
     assert bench._tokens_by_device(report) == {"this computer": 175, "phone": 15}
+
+
+async def test_each_toto_variant_runs_with_its_own_features(
+    tasks: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[bool, FeatureSettings]] = []
+
+    async def fake_run(request: str, repo: Path, config: TotoConfig, **options: Any) -> Any:
+        seen.append((options["single_job"], config.features))
+        return RunReport(id="r", request=request, branch=None)
+
+    monkeypatch.setattr(bench, "run", fake_run)
+    variants = bench.feature_variants(FeatureSettings(mistakes=True))
+
+    record = await bench.bench(
+        TotoConfig(), tasks, bench.load_tasks(tasks, ["one"]), 1, variants=variants
+    )
+
+    assert record.modes == [
+        "baseline",
+        "toto",
+        "toto+review",
+        "toto+specialists",
+        "toto+specialists+review",
+    ]
+    assert seen[0] == (True, FeatureSettings())  # the baseline never gets features
+    assert seen[4][1] == FeatureSettings(specialists=True, review=True, mistakes=True)
+    text = bench.render_results(record)
+    assert "| | Baseline | TOTO | TOTO + review | TOTO + specialists |" in text
+    assert "- TOTO + specialists: with specialists, mistakes" in text
+    assert "- TOTO + review passed 0 of 1 runs, against 0 for plain TOTO." in text

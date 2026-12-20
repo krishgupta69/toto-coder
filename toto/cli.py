@@ -6,6 +6,7 @@ import logging
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -34,6 +35,12 @@ models_app = typer.Typer(help="List, download and delete local models.", no_args
 app.add_typer(models_app, name="models")
 sandbox_app = typer.Typer(help="Set up the sandbox that checks run in.", no_args_is_help=True)
 app.add_typer(sandbox_app, name="sandbox")
+
+
+class OnOff(StrEnum):
+    on = "on"
+    off = "off"
+
 
 devices_app = typer.Typer(help="Show or remove the devices paired with this computer.")
 app.add_typer(devices_app, name="devices")
@@ -114,12 +121,33 @@ def bench_command(
     devices: Annotated[
         bool, typer.Option(help="Share the jobs with paired devices running `toto worker`.")
     ] = False,
+    specialists: Annotated[
+        OnOff | None, typer.Option(help="Specialist profiles for TOTO. Default: from toto.toml.")
+    ] = None,
+    review: Annotated[
+        OnOff | None, typer.Option(help="The PR agent for TOTO. Default: from toto.toml.")
+    ] = None,
+    mistakes: Annotated[
+        OnOff | None, typer.Option(help="The mistakes log for TOTO. Default: from toto.toml.")
+    ] = None,
+    compare_features: Annotated[
+        bool,
+        typer.Option(help="Run TOTO with each mix of specialists and review, side by side."),
+    ] = False,
 ) -> None:
     """Compare TOTO with one model doing each task alone, using hidden tests."""
     config = _load_config()
+    chosen = {"specialists": specialists, "review": review, "mistakes": mistakes}
+    features = config.features.model_copy(
+        update={name: value == OnOff.on for name, value in chosen.items() if value is not None}
+    )
+    variants = bench.feature_variants(features) if compare_features else {bench.TOTO: features}
     names = [name.strip() for name in tasks.split(",") if name.strip()]
+    command = " ".join(["uv run toto", *sys.argv[1:]]) if sys.argv[1:2] == ["bench"] else ""
     try:
-        record = bench.run_bench(config, tasks_dir, names, repeat, typer.echo, devices=devices)
+        record = bench.run_bench(
+            config, tasks_dir, names, repeat, typer.echo, devices, variants, command
+        )
     except (ValueError, *NETWORK_ERRORS) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
