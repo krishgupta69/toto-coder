@@ -55,27 +55,33 @@ TaskGraph (planner output):
 
 Rules: ids unique and made of letters, digits, `-` and `_`; no cycles; `files` relative to the repo root, never a folder and never inside `.git` or `.toto`; every task has a check; a `pytest` check only uses tests that exist or that this job or an earlier one writes.
 
-Device registration (worker -> coordinator):
+Pairing, once per device (`POST /pair`, the only unsigned request): the code from the coordinator's screen in, a device id and a 256-bit key out. After that every request is signed with the key and every reply is signed back (D35).
+
+Device registration (worker -> coordinator, `POST /register`):
 
 ```json
-{"device_id": "old-thinkpad", "os": "linux", "ram_gb": 8, "gpu": null,
- "roles": ["specialist"], "specialists": ["html", "css"],
- "model": {"name": "from toto.toml", "context": 8192, "slots": 2},
- "lend": {"until": "2026-12-20T18:00:00Z", "max_ram_gb": 6, "idle_only": false}}
+{"name": "old-thinkpad", "os": "Linux", "cpu_cores": 4, "ram_gb": 8, "gpus": [],
+ "roles": ["coder"], "specialists": ["html", "css"],
+ "model": {"name": "granite4.2:3b", "context": 16384},
+ "sandbox": null, "slots": 1, "toto_version": "0.1.0"}
 ```
 
-Job lease (coordinator -> worker) and result (worker -> coordinator):
-
-```json
-{"lease_id": "L42", "task_id": "t2", "expires_in_s": 180,
- "specialist": "css", "instructions": "...", "files": {"signup.html": "<...>"},
- "past_mistakes": ["Use relative units for spacing; fixed px broke mobile in run 17"]}
-```
+Job lease (`POST /lease`, long-poll) and result (`POST /result`). A check job carries the project as a gzipped tar instead of `task`/`files`:
 
 ```json
-{"lease_id": "L42", "status": "ok", "diff": "--- a/signup.css\n+++ b/signup.css\n@@ ...",
- "tokens_out": 812, "seconds": 41.2}
+{"lease_id": "L-3f9a0c1d2e4b5a6c", "lease_timeout_s": 180,
+ "job": {"kind": "code", "task": {"id": "t2", "specialist": "css", "...": "..."},
+         "request": "...", "files": {"signup.css": null}, "earlier": ["--- a/signup.html ..."],
+         "feedback": "", "attempt": 1, "context": "..."}}
 ```
+
+```json
+{"lease_id": "L-3f9a0c1d2e4b5a6c",
+ "done": {"kind": "code", "result": {"diff": "--- /dev/null\n+++ b/signup.css\n@@ ...",
+          "tokens_in": 1900, "tokens_out": 812, "seconds": 41.2}}}
+```
+
+Heartbeat (`POST /heartbeat`, every 10 s): the leases the worker is still on in, the ones the coordinator took back out. `GET /devices` lists devices for `toto devices`; `GET /models` and `GET /models/{name}` share models (D41).
 
 Mistake log line (`.toto/mistakes.jsonl`):
 
@@ -144,6 +150,9 @@ base = "base"
 
 ## Security on the LAN
 
-- Pairing code once, then a per-device token on every request.
-- Coordinator and workers bind to the LAN interface, never `0.0.0.0` on public networks by default.
-- Workers accept jobs only from the coordinator they paired with.
+- Pairing code once (6 digits, 5 minutes, one device, 5 tries), then a per-device key that never crosses the network again: requests and replies are signed with HMAC-SHA256, with a time and a nonce against replays.
+- The coordinator listens on its private home-network address only, never `0.0.0.0` unless the user sets it.
+- Workers only accept replies signed with their own key, so they only take jobs from the coordinator they paired with.
+- Bodies have size limits; the model endpoint only serves models named in `toto.toml`.
+- The checks of the finished branch always run on the coordinator.
+- Full review and open risks: [SECURITY.md](SECURITY.md). Setting devices up: [DEVICES.md](DEVICES.md).

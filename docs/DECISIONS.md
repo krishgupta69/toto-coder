@@ -186,3 +186,48 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Chose:** Python's audit hook records every network connection the TOTO process opens, and anything outside this computer and the local network counts as a cloud call. GPU energy comes from reading `nvidia-smi` once a second and adding it up. CPU energy comes from Linux RAPL where it can be read, and is n/a elsewhere.
 - **Why:** "0 cloud calls" is a claim on the resume, so it should come from a measurement that would catch our own mistakes too.
 - **Limits:** programs TOTO starts, such as git, docker and Ollama itself, aren't covered by the hook. The GPU figure is an estimate from samples, and includes anything else using the GPU at the time.
+
+### D34. The coordinator lives inside the command that does the work
+- **Chose:** `toto serve` runs the coordinator so devices can pair, fetch models and show up in `toto devices`. `toto run --devices` and `toto bench --devices` start the same coordinator for as long as they take. Workers keep trying to reconnect, so they join whichever one is up within about 10 seconds.
+- **Why:** the run, its jobs and the job board share one asyncio loop, the same "one place decides" rule as the scheduler (D21). The benchmark also measures cloud calls inside its own process (D33), which only works if the run happens there.
+- **Trade-off:** `toto serve` has to be stopped before a run with `--devices`, because both want the same port. TOTO says so if you forget.
+- **Considered:** `toto serve` running every run, with `toto run` sending it the request. Nicer to use, but it needs a second, local-only API and moves the run out of the process that measures it.
+
+### D35. Signed requests instead of bearer tokens
+- **Chose:** pairing gives each device a random 256-bit key. Every request carries an HMAC-SHA256 of its method, path, time, a random nonce and a hash of its body; every reply carries an HMAC of the request's signature, the status, the coordinator's time and the reply's body. A request more than 60 s off, or one seen before, is refused.
+- **Why:** with a bearer token, anyone who records the Wi-Fi sees the token on every request and can use it. With signatures the key crosses the network once, at pairing, and never again. Signed replies also mean a fake coordinator can't hand a worker jobs, because it can't sign them.
+- **Trade-off:** the Day 5 prompt asked for bearer tokens with only a hash stored on the coordinator. To check signatures the coordinator has to keep the keys themselves, so they are in a file only this user can read. Someone who can read your files can already read your code, so the hash protected little; the network is the real risk.
+- **Still open:** traffic isn't encrypted, so job text (parts of your code) can be read by someone recording the Wi-Fi, and so can the key at the moment of pairing. TLS would fix both but needs the `cryptography` package and certificate handling; that's a question for Krish (see docs/SECURITY.md).
+- **Considered:** bearer tokens (above), TLS with self-signed certificates (later), a home-made key exchange (rolling our own crypto, no).
+
+### D36. Pairing codes
+- **Chose:** 6 digits from `secrets`, valid for 5 minutes, good for one device, cancelled after 5 wrong tries. A new code only appears when someone presses Enter in `toto serve`.
+- **Why:** a guesser gets 5 tries out of a million per code, and can't get a new code without the person at the coordinator. Short enough to type on a phone.
+- **Considered:** QR codes (need a camera and a library), a longer code (harder to type, little gain with the lockout).
+
+### D37. Leases and heartbeats
+- **Chose:** a job taken by a device is a lease. Workers send a heartbeat every 10 s that lists the leases they're working on; each one that's listed is renewed, and a lease that isn't renewed for 180 s comes back. A device that misses 3 heartbeats (30 s) is lost and all its jobs come back at once. An answer for a lease that came back is ignored. A device whose model or sandbox fails rests for 30 s, and a job that fails on 3 devices fails.
+- **Why:** a closed laptop or a phone that leaves the Wi-Fi says nothing; the heartbeat is how we notice. Listing leases in the heartbeat also catches a worker that restarted and forgot its job. Ignoring late answers means a job can't finish twice.
+- **Trade-off:** a device that is merely slow but still heartbeating keeps its job. That is on purpose: a 3B model on a CPU can take minutes.
+
+### D38. One job board for every device, this computer included
+- **Chose:** jobs wait on one board. A device only gets a job that fits it: the right role (coder or test runner), one of its specialists if it lists any, a model with enough context for the prompt, and a free slot. This computer takes jobs from the same board, in-process. Checks of the finished branch always run on the coordinator.
+- **Why:** one code path for one device or ten. A test runner on another device could lie about a check, so the final say stays at home: a run only passes if the checks pass here.
+- **Considered:** pushing jobs to chosen devices (needs the coordinator to guess speeds; pulling lets fast devices simply take more).
+
+### D39. Listening only on the home network
+- **Chose:** the coordinator listens on this computer's address on its local network, found from the route the operating system would use (no packet is sent). A public address is refused, 0.0.0.0 is only used if you set it, and a project's own `toto.toml` can't set it. mDNS (`_toto._tcp`) only finds an address; addresses outside private ranges are ignored.
+- **Why:** nothing on the internet should be able to reach a coordinator, and an announcement shouldn't be able to send a worker anywhere else.
+
+### D40. FastAPI's built-in telemetry is switched off
+- **Chose:** FastAPI 0.168 depends on `opentelemetry-api` and records traces by default. Nothing that sends them anywhere is installed, but we pass `telemetry=` with every part off, so no environment variable can turn it on. A test checks this.
+- **Why:** "no telemetry" is a non-negotiable, and it should hold whatever is set on the computer.
+- **Considered:** plain Starlette without FastAPI (FastAPI is the agreed stack, and we read every body by hand anyway).
+
+### D41. Sharing models on the Wi-Fi
+- **Chose:** a worker with no model of its own asks the coordinator. A GGUF file comes from the coordinator's cache, found by its name in `toto.toml` only (never a path), and goes through the same sha256 check as a Hugging Face download; if the coordinator hasn't got it, the worker downloads it from Hugging Face. For Ollama models the coordinator says which model to pull, and the worker's own Ollama pulls it.
+- **Why:** one download for the whole house, and a friend's PC never needs a Hugging Face token.
+- **Considered:** serving Ollama's own blob files (they're Ollama's internal format and could change).
+
+### D42. Where a worker keeps its key
+- **Chose:** the OS keyring (Windows Credential Manager, macOS Keychain, Secret Service on Linux) through `keyring`, and a file only this user can read where there is none (a phone, a container).

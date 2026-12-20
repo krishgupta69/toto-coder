@@ -6,7 +6,7 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 
 ### Added
 
-- `toto` command line tool. `toto scan` shows this device's hardware and suggests a role and model size (`--json` for the raw report). The other commands say which day they arrive.
+- `toto` command line tool. `toto scan` shows this device's hardware and suggests a role and model size (`--json` for the raw report).
 - `toto models list`, `pull` and `prune` for models in `toto.toml`. Ollama models stay in Ollama's store; GGUF files are downloaded from Hugging Face at a pinned version, checked against their sha256 and kept under `cache_max_gb`.
 - A model client for Ollama and llama-server with checked JSON output, and a fake one for tests.
 - `benchmarks/compare_models.py` compares models on five short coding prompts without running any code they write.
@@ -20,7 +20,11 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - Three starter tasks with hidden tests, run with `benchmarks/try_task.py`.
 - `qwen3.5:9b` is the suggested model for an 8 GB GPU. It plans and writes the code.
 - `toto bench` runs eleven tasks as a one-job baseline and as TOTO, judges both with hidden tests, measures time, tokens, tries, cloud calls and GPU energy, and writes `docs/RESULTS.md`.
+- `toto serve` lets devices on the same Wi-Fi pair with a 6-digit code and fetch models from this computer. `toto worker` finds it with mDNS (or `--coordinator`), pairs once and does jobs with its own model and sandbox. `toto devices` shows them; `toto devices remove` unpairs one.
+- `toto run --devices` and `toto bench --devices` share the jobs with paired devices. A job only goes to a device that fits it, and a device that disappears mid-job gives its job back to another one.
+- The run report says which device wrote each job.
 
 ### Security
 
 - Model-written code never runs outside the sandbox. Git hooks are off during a run, a cloned project can't turn off the sandbox or redirect prompts, and control codes are removed from everything models and checks print.
+- Devices sign every request and the coordinator signs every reply, so keys never cross the Wi-Fi after pairing and a fake coordinator can't hand out jobs. The coordinator only listens on the home network, limits request sizes and only serves models named in its config.

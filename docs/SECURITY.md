@@ -1,0 +1,31 @@
+# Network security review
+
+The question: someone else on the same Wi-Fi is hostile. What can they do to a TOTO coordinator or worker, and what stops them? Reviewed on 2026-12-21 against `toto/net/`. Every "Handled" row has a test, named in brackets.
+
+## Risks and how each is handled
+
+| Risk | What stops it | Status |
+|---|---|---|
+| **Guessing the pairing code** | 6 random digits, valid 5 minutes, one device only, cancelled after 5 wrong tries. A new code needs the person at the coordinator to press Enter, so there are 5 guesses in a million per code. Compared in constant time. [`test_the_pairing_code_works_once_and_stops_after_wrong_guesses`, `test_a_pairing_code_expires`] | Handled |
+| **Stealing a device's key from the air** | Keys are never sent after pairing. Each request carries an HMAC of its method, path, time, nonce and body, made with the key (D35). [`test_requests_without_a_valid_signature_get_401`] | Handled after pairing |
+| **Recording a request and sending it again** | A request more than 60 s off the coordinator's clock is refused, and a nonce is only accepted once. Changing any part of a recorded request breaks its signature. [`test_a_recorded_request_cannot_be_sent_again`, `test_nonces_and_times_stop_replays`] | Handled |
+| **A fake coordinator** (announced with mDNS, or at a spoofed address) | Every reply is signed with the device's key and bound to the request, so a fake can't hand a paired worker a job or change a real reply. mDNS only gives an address, and addresses outside private ranges are ignored. Before pairing, the worker shows the coordinator's name and address so you can check them against the screen with the code. [`test_a_worker_refuses_replies_its_coordinator_did_not_sign`, `test_odd_announcements_are_ignored`] | Handled for paired workers; see open risks for first pairing |
+| **A worker sending a malicious change** | A change may only touch its job's own files, never `.git`, `.toto`, `.gitattributes` or `.gitmodules` (Day 3). It lands only after its check passes, on a separate branch that is never merged for you. The checks of the finished branch always run on the coordinator, so a test runner that lies about a check can't make a run pass (D38). The report says which device wrote each job. [`test_a_run_finishes_when_a_worker_dies_mid_job` checks the report] | Handled, but a change that passes the tests can still be bad: read the branch before merging, as always |
+| **Huge or endless requests** | Bodies are counted as they arrive and refused past 64 KB (4 MB for results), with or without a Content-Length. Workers refuse replies over 64 MB; a project sent for a check is refused over 20 MB packed or 400 MB unpacked. Lists in messages have length limits. [`test_huge_bodies_are_refused_before_anything_reads_them`] | Handled |
+| **A project archive that escapes its folder** | Only plain files and folders are accepted; `..`, links and absolute names are refused or kept inside by Python's `data` filter. [`test_a_check_s_project_cannot_reach_outside_its_folder`] | Handled |
+| **Reading any file through the model endpoint** | `/models/{name}` only serves a model whose name is a key in the coordinator's `toto.toml`, from the cache folder for that model's sha256. Names with `/`, `..` or encoded versions of them get 404. [`test_the_model_endpoint_only_serves_models_named_in_the_config`] | Handled |
+| **Listening on the wrong network** | The coordinator listens on its private home-network address only, never 0.0.0.0 unless you set it, and refuses a public address. A cloned project's `toto.toml` can't set the address. mDNS is announced on that interface only. [`test_the_server_listens_only_on_a_private_address`, `test_a_cloned_project_cannot_choose_where_toto_listens`] | Handled |
+| **A removed or unknown device** | Every request is checked against the current device list, which is read again when it changes; a removed device gets 401 and its jobs go back on the board. [`test_a_removed_device_is_shut_out`] | Handled |
+| **Running jobs from the network on a worker** | A worker writes code with its own model (text in, text out). It only runs checks if it has a sandbox: Docker, or `sandbox = "local"` that the device's owner set themselves. | Handled |
+| **Telemetry from the web framework** | FastAPI's OpenTelemetry support is switched off in code, whatever the environment says (D40). [`test_fastapi_telemetry_is_off_whatever_the_environment_says`] | Handled |
+| **Proxies and redirects** | Workers ignore proxy settings from the environment and don't follow redirects, so they only ever talk to the coordinator's own address. | Handled |
+
+## Open risks
+
+These aren't fixed, and you should know them before you use TOTO on a network you don't control.
+
+1. **Traffic isn't encrypted.** Someone recording the Wi-Fi can read job text, which includes parts of your code. They can't change it or send their own, but they can read it. **Use TOTO on your own home Wi-Fi with a password (WPA2 or WPA3), not on public or guest networks.** The fix is TLS; it needs the `cryptography` package and certificate handling, so it waits for Krish's go-ahead.
+2. **The key crosses the network once, when a device pairs.** Someone recording at that moment could copy it. If you think that happened, `toto devices remove <name>` and pair again.
+3. **First pairing trusts the address you check.** A fake coordinator could ask a new worker for its pairing code. It couldn't use the code, which only works on the real coordinator's screen, but the worker would pair with the fake and do its jobs. So check that the name and address the worker shows match the coordinator's screen.
+4. **A paired device is trusted to write code.** It can't touch other files or skip the checks, but a change that passes the tests can still do something you don't want. Pair only devices you own or trust, and read the branch before you merge it.
+5. **No limit on how many requests a paired device makes.** A paired device could keep the coordinator busy. On a home network this is a nuisance at worst; unpair it.
