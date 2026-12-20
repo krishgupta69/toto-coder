@@ -78,18 +78,28 @@ def merge_tests_into_code(graph: TaskGraph) -> TaskGraph:
     """Put a tests job into the code job it belongs to, so a failing test can be fixed.
 
     Small planners like to split "add a function with tests" in two. Then the tests job finds the
-    bug but may not touch the code, and the code job is long done. Only jobs whose code has no check
-    of its own are merged, and only when the tests are about that one job.
+    bug but may not touch the code, and the code job is long done. A tests job is merged when it
+    clearly belongs to one code job without a check of its own: it depends on that job only, or it
+    depends on nothing and that job is the only code in the plan.
     """
     tasks = {task.id: task for task in graph.tasks}
     for tests in graph.tasks:
-        if tests.specialist != "tests" or len(tests.depends_on) != 1:
+        if tests.specialist != "tests" or not isinstance(tests.check, PytestCheck):
             continue
-        code = tasks[tests.depends_on[0]]
-        if not isinstance(tests.check, PytestCheck) or not isinstance(code.check, LintCheck):
+        unchecked_code = [
+            task.id
+            for task in tasks.values()
+            if task.specialist in ("python", "js") and isinstance(task.check, LintCheck)
+        ]
+        if len(tests.depends_on) == 1:
+            code_id = tests.depends_on[0]
+        elif not tests.depends_on and len(unchecked_code) == 1:
+            code_id = unchecked_code[0]
+        else:
             continue
-        if code.specialist not in ("python", "js"):
+        if code_id not in unchecked_code:
             continue
+        code = tasks[code_id]
         tasks[code.id] = code.model_copy(
             update={
                 "title": f"{code.title}. Also: {tests.title}",

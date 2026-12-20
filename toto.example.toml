@@ -51,8 +51,9 @@ sandbox = "docker"
 # Use the biggest model that fits on your GPU.
 [models.planner]
 backend = "ollama"
-model = "qwen2.5-coder:7b"
-context = 16384
+model = "qwen3.5:9b"
+# 8192 keeps nearly all of it on an 8 GB GPU. Raise it if your GPU has more memory.
+context = 8192
 
 # A separate model that writes the code. On one computer, leave this out: one model that does
 # everything needs less memory and gave better results. This one suits a small or old laptop.

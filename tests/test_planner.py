@@ -131,6 +131,7 @@ def test_other_tests_jobs_stay_separate() -> None:
         (job("a", "python", "a.py", check=checked), pytest_job("t", "t.py", "a")),
         (job("a", "html", "a.html"), pytest_job("t", "t.py", "a")),
         (pytest_job("t", "t.py"),),
+        (job("a", "python", "a.py"), job("b", "python", "b.py"), pytest_job("t", "t.py")),
     ]
 
     for tasks in graphs:
@@ -145,3 +146,10 @@ def test_two_tests_jobs_for_the_same_code_are_not_both_merged() -> None:
     )
 
     assert [task.id for task in tasks] == ["code", "two"]
+
+
+def test_a_tests_job_without_a_link_joins_the_only_code_job() -> None:
+    tasks = merged(job("code", "python", "a.py"), pytest_job("tests", "tests/test_a.py"))
+
+    assert [task.id for task in tasks] == ["code"]
+    assert tasks[0].files == ["a.py", "tests/test_a.py"]
