@@ -33,6 +33,7 @@ SandboxMode = Literal["docker", "local"]
 
 CHECK_TIMEOUT_S = 60
 CONTAINER_START_S = 30  # extra time for Docker itself before we step in
+WAKE_UP_WAITS_S = (1, 3)
 MAX_PROJECT_MB = 400
 MAX_OUTPUT_CHARS = 4000
 READ_SIZE = 65536
@@ -103,10 +104,23 @@ def ensure_ready(mode: SandboxMode) -> None:
             "Only do this on your own devices. Docker is the safe choice."
         )
         return
-    if _docker("version").returncode != 0:
+    if not _docker_answers("version"):
         raise SandboxError("Docker isn't running. Start Docker Desktop and try again.")
-    if _docker("image", "inspect", IMAGE).returncode != 0:
+    if not _docker_answers("image", "inspect", IMAGE):
         raise SandboxError("The sandbox image isn't built yet. Run: toto sandbox build")
+
+
+def _docker_answers(*args: str) -> bool:
+    """Whether a Docker command works, with a few seconds for Docker to wake up.
+
+    Docker Desktop sleeps after some idle minutes, and the first command after that can fail.
+    """
+    for wait_s in (*WAKE_UP_WAITS_S, None):
+        if _docker(*args).returncode == 0:
+            return True
+        if wait_s is not None:
+            time.sleep(wait_s)
+    return False
 
 
 def build_image() -> None:

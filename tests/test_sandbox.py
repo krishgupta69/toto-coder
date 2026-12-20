@@ -221,9 +221,23 @@ def test_docker_problems_say_what_to_do(
         return subprocess.CompletedProcess(args, int(args[0] == failing_command))
 
     monkeypatch.setattr(sandbox, "_docker", fake)
+    monkeypatch.setattr(sandbox, "WAKE_UP_WAITS_S", (0, 0))
 
     with pytest.raises(SandboxError, match=expected):
         ensure_ready("docker")
+
+
+def test_docker_gets_a_moment_to_wake_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    exit_codes = [0, 1, 1, 0]  # the version, then the image on the third try
+
+    def fake(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(args, exit_codes.pop(0))
+
+    monkeypatch.setattr(sandbox, "_docker", fake)
+    monkeypatch.setattr(sandbox, "WAKE_UP_WAITS_S", (0, 0))
+
+    ensure_ready("docker")
+    assert exit_codes == []
 
 
 # Trying to break out. Each check exits with 0 only if the attack worked.
