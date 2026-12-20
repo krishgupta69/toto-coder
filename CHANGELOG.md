@@ -19,6 +19,7 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - A Docker sandbox for every check, set up once with `toto sandbox build`.
 - Three starter tasks with hidden tests, run with `benchmarks/try_task.py`.
 - `qwen3.5:9b` is the suggested model for an 8 GB GPU. It plans and writes the code.
+- `toto bench` runs eleven tasks as a one-job baseline and as TOTO, judges both with hidden tests, measures time, tokens, tries, cloud calls and GPU energy, and writes `docs/RESULTS.md`.
 
 ### Security
 

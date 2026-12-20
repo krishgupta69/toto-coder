@@ -170,3 +170,19 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** in whole runs checked by hidden tests it passed 14 of 18, against about 1 in 8 for Qwen2.5-Coder 7B. The 7B couldn't write a correct `slugify`, even when the failing test told it what was wrong.
 - **Trade-off:** it is slower. At 8192 tokens about 88% of it fits on an 8 GB GPU and it writes about 33 tokens a second, against 50 for the 7B. With 16384 tokens only 77% fits and it drops to 24. Bigger repos may not fit in 8192 tokens; TOTO then stops with a clear error instead of losing text.
 - **Considered:** MiMo V2.6 9B, which is built on it (needs a newer Ollama than this laptop has), thinking mode (many more tokens per job; not tested yet).
+
+### D31. What the baseline is
+- **Chose:** the baseline is the same model, planning the same way, but doing the whole request as one job, without the final checks and the review. Same three tries per job, same sandbox, same hidden tests.
+- **Why:** that isolates what TOTO adds on top of one model: splitting the work, checking the jobs together and reviewing. A baseline without a plan would also need some other way to know which files to change, which would make it a different program instead of a fair comparison.
+- **Fairness:** the model is loaded before anything is timed, the two modes take turns going first, and every run starts from a fresh copy of the task.
+
+### D32. Hidden tests decide, and every task has a known answer
+- **Chose:** a run passes only if the task's hidden tests pass on its branch. The hidden tests are copied in after the run, and run with settings that files on the branch can't change. Every task also has a `reference/` answer that passes its hidden tests, checked by our own tests.
+- **Why:** TOTO's own checks are written by the same model that writes the code, so they can be wrong in the same way. A task that nobody can pass would be unfair to both modes, so we prove each one can be passed before looking at any results.
+- **Rule:** prompts and hidden tests aren't changed after seeing benchmark results. Six tasks were used while the prompts were developed (the three Day 3 starter tasks and three extras); the report marks them and gives the pass rate on the other five on its own line.
+- **Correction:** the first full run marked only the three extras. The starter tasks had also shaped the prompts and the planner's merge rule, so they are marked now, and the benchmark was run again from scratch rather than relabelling old numbers.
+
+### D33. Cloud calls and energy are measured, not assumed
+- **Chose:** Python's audit hook records every network connection the TOTO process opens, and anything outside this computer and the local network counts as a cloud call. GPU energy comes from reading `nvidia-smi` once a second and adding it up. CPU energy comes from Linux RAPL where it can be read, and is n/a elsewhere.
+- **Why:** "0 cloud calls" is a claim on the resume, so it should come from a measurement that would catch our own mistakes too.
+- **Limits:** programs TOTO starts, such as git, docker and Ollama itself, aren't covered by the hook. The GPU figure is an estimate from samples, and includes anything else using the GPU at the time.

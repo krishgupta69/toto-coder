@@ -387,6 +387,10 @@ def render_results(record: Record) -> str:
     """Write RESULTS.md from a record. Everything in it comes from the numbers."""
     tasks = {task.name: task for task in record.tasks}
     by_mode = {mode: [r for r in record.results if r.mode == mode] for mode in MODES}
+    unseen = {name for name, task in tasks.items() if not task.used_in_development}
+    # Tasks used while developing the prompts flatter TOTO, so the rest get their own line.
+    split = 0 < len(unseen) < len(tasks)
+    on_unseen = {mode: [r for r in by_mode[mode] if r.task in unseen] for mode in MODES}
     hw = record.hardware
     gpus = ", ".join(f"{gpu.name} ({gpu.vram_gb} GB)" for gpu in hw.gpus) or "no GPU"
     lines = [
@@ -413,6 +417,7 @@ def render_results(record: Record) -> str:
         "| | Baseline | TOTO |",
         "|---|---|---|",
         _row("Hidden tests passed", by_mode, _pass_rate),
+        *([_row("Passed, unseen tasks only", on_unseen, _pass_rate)] if split else []),
         _row("Median time", by_mode, lambda rs: f"{_median([r.seconds for r in rs]):.0f} s"),
         _row("Median tokens", by_mode, lambda rs: f"{_median([_tokens(r) for r in rs]):,.0f}"),
         _row("Jobs per run", by_mode, lambda rs: f"{_mean([r.jobs for r in rs]):.1f}"),
@@ -437,11 +442,14 @@ def render_results(record: Record) -> str:
         )
     if any(task.used_in_development for task in tasks.values()):
         lines += ["", "\\* Used while the prompts were being developed, so not unseen."]
-    lines += ["", "## What this shows", "", *_findings(by_mode), ""]
+    findings = _findings(by_mode, on_unseen if split else None)
+    lines += ["", "## What this shows", "", *findings, ""]
     return "\n".join(lines)
 
 
-def _findings(by_mode: dict[Mode, list[Result]]) -> list[str]:
+def _findings(
+    by_mode: dict[Mode, list[Result]], on_unseen: dict[Mode, list[Result]] | None = None
+) -> list[str]:
     """Plain statements about the numbers, never more than they show."""
     base, toto = by_mode["baseline"], by_mode["toto"]
     if not base or not toto:
@@ -460,6 +468,14 @@ def _findings(by_mode: dict[Mode, list[Result]]) -> list[str]:
     ]
     wins = sorted({r.task for r in toto if r.passed} - {r.task for r in base if r.passed})
     losses = sorted({r.task for r in base if r.passed} - {r.task for r in toto if r.passed})
+    if on_unseen and on_unseen["baseline"]:
+        count = len({r.task for r in on_unseen["baseline"]})
+        findings.append(
+            f"- On the {count} tasks not used while developing the prompts, the baseline "
+            f"passed {sum(r.passed for r in on_unseen['baseline'])} of "
+            f"{len(on_unseen['baseline'])} runs and TOTO {sum(r.passed for r in on_unseen['toto'])}"
+            f" of {len(on_unseen['toto'])}."
+        )
     if wins:
         findings.append(f"- Only TOTO ever passed: {', '.join(wins)}.")
     if losses:

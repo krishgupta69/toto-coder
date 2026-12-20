@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from toto import bench
+from toto import bench, hardware
 from toto import run as run_module
 from toto.config import TotoConfig
 from toto.graph import Check, LintCheck, PytestCheck, Task, TaskGraph
@@ -200,3 +200,53 @@ def test_energy_is_left_out_when_it_cannot_be_measured() -> None:
     assert bench._energy([None, None]) == "n/a"
     assert bench._energy([1.0, None]) == "n/a"
     assert bench._energy([1.0, 2.0]) == "1.50 Wh"
+
+
+def test_tasks_used_while_developing_prompts_are_counted_apart() -> None:
+    def result(mode: bench.Mode, task: str, passed: bool) -> bench.Result:
+        return bench.Result(
+            task=task,
+            mode=mode,
+            repeat=1,
+            passed=passed,
+            toto_passed=passed,
+            seconds=10,
+            tokens_in=1,
+            tokens_out=1,
+            tokens_by_device={},
+            jobs=1,
+            attempts=1,
+            cloud_calls=0,
+            gpu_wh=None,
+            cpu_wh=None,
+        )
+
+    record = bench.Record(
+        date="2026-12-21",
+        toto_version="0",
+        commit="abc",
+        hardware=hardware.scan(),
+        models={},
+        ollama_version=None,
+        sandbox="docker",
+        repeat=1,
+        tasks=[
+            bench.Task(name="old", kind="feature", request="x", used_in_development=True),
+            bench.Task(name="new", kind="feature", request="y"),
+        ],
+        results=[
+            result("baseline", "old", False),
+            result("toto", "old", True),
+            result("baseline", "new", True),
+            result("toto", "new", False),
+        ],
+    )
+
+    text = bench.render_results(record)
+
+    assert "| Hidden tests passed | 1/2 (50%) | 1/2 (50%) |" in text
+    assert "| Passed, unseen tasks only | 1/1 (100%) | 0/1 (0%) |" in text
+    assert "| old * | feature |" in text
+    assert (
+        "On the 1 tasks not used while developing the prompts, the baseline passed 1 of 1" in text
+    )
