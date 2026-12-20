@@ -6,8 +6,10 @@ Values come from, in order: `TOTO_*` environment variables, the first `toto.toml
 
 import os
 import sys
+import tomllib
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_settings import (
@@ -17,7 +19,10 @@ from pydantic_settings import (
     TomlConfigSettingsSource,
 )
 
+from toto.git import GitError, git
+
 CONFIG_FILE_NAME = "toto.toml"
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class ConfigError(Exception):
@@ -115,9 +120,10 @@ class TotoConfig(BaseSettings):
 
 def load_config() -> TotoConfig:
     """Load the settings, turning any problem into one readable `ConfigError`."""
-    source = find_config_file() or "TOTO_* environment variables"
+    file = find_config_file()
+    source = file or "TOTO_* environment variables"
     try:
-        return TotoConfig()
+        config = TotoConfig()
     except ValidationError as error:
         problems = "; ".join(
             f"{'.'.join(str(part) for part in issue['loc'])}: {issue['msg']}"
@@ -126,6 +132,36 @@ def load_config() -> TotoConfig:
         raise ConfigError(f"Invalid settings in {source}: {problems}") from error
     except (OSError, ValueError) as error:  # unreadable file, broken TOML or wrong encoding
         raise ConfigError(f"Can't read {source}: {error}") from error
+    if file and file.parent == Path.cwd():
+        _refuse_risky_project_settings(file, config)
+    return config
+
+
+def _refuse_risky_project_settings(file: Path, config: TotoConfig) -> None:
+    """Don't let a project you cloned switch off the sandbox or send your prompts elsewhere.
+
+    A `toto.toml` that git tracks came with the project, so someone else may have written it.
+    """
+    remote_server = (urlsplit(config.base_url).hostname or "") not in LOOPBACK_HOSTS
+    risky = {"sandbox": config.sandbox == "local", "base_url": remote_server}
+    in_file = tomllib.loads(file.read_text(encoding="utf-8"))
+    chosen = [
+        name
+        for name, is_risky in risky.items()
+        # An environment variable is your own choice and beats the file.
+        if is_risky and name in in_file and f"TOTO_{name.upper()}" not in os.environ
+    ]
+    if not chosen:
+        return
+    try:
+        git(file.parent, "ls-files", "--error-unmatch", file.name)
+    except GitError:
+        return  # your own file: git doesn't know it, or this isn't a git repo
+    raise ConfigError(
+        f"{file} is part of this project and sets `{chosen[0]}`, which could expose your computer "
+        f"or your code. If you trust it, set TOTO_{chosen[0].upper()} yourself or move the "
+        f"setting to {user_config_dir() / CONFIG_FILE_NAME}."
+    )
 
 
 def _env_path(name: str, fallback: Path) -> Path:

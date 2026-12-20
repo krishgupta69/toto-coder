@@ -146,6 +146,8 @@ def test_cycles(tasks: list[Task], cycle: list[str], tmp_path: Path) -> None:
         (".git./config", "off limits"),
         ("sub/.git/config", "off limits"),
         (".toto/runs/x", "off limits"),
+        (".gitattributes", "git's own settings"),
+        ("docs/.GitModules", "git's own settings"),
         ("a.py:stream", "aren't allowed in file names"),
         ("a\nb.py", "aren't allowed in file names"),
     ],

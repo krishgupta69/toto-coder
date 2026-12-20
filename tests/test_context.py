@@ -1,6 +1,7 @@
 """The repo description: content, budget and repeatability."""
 
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -99,3 +100,13 @@ def test_deleted_and_huge_files_are_only_named(repo: Path, monkeypatch: pytest.M
 def test_a_folder_outside_git_is_a_clear_error(tmp_path: Path) -> None:
     with pytest.raises(ContextError, match="not a git repository"):
         build_repo_context(tmp_path, 100)
+
+
+@pytest.mark.parametrize("line", ["const " + "a" * 200_000, "let a " * 40_000])
+def test_odd_javascript_does_not_slow_it_down(repo: Path, line: str) -> None:
+    (repo / "web" / "menu.ts").write_text(line, encoding="utf-8")
+    started = time.perf_counter()
+
+    build_repo_context(repo, 1000)
+
+    assert time.perf_counter() - started < 5

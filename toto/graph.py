@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validat
 SPECIALISTS = ("html", "css", "js", "python", "tests", "docs")
 # Git runs hooks and settings from .git as code, and .toto holds TOTO's own run data.
 PROTECTED_FOLDERS = {".git", ".toto"}
+# These can make git run filters or fetch other repos.
+PROTECTED_FILES = {".gitattributes", ".gitmodules"}
 TASK_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")  # safe to use in file and branch names
 
 
@@ -238,6 +240,8 @@ def _path_problem(file: str, repo: Path) -> str | None:
     # Windows ignores dots and spaces at the end of a name, so `.git.` is `.git`.
     if any(part.rstrip(". ").casefold() in PROTECTED_FOLDERS for part in posix.parts):
         return "that folder is off limits"
+    if posix.name.rstrip(". ").casefold() in PROTECTED_FILES:
+        return "TOTO doesn't change git's own settings files"
     # Resolving follows links and Windows short names such as `GIT~1`.
     root = repo.resolve()
     real = (root / posix).resolve()

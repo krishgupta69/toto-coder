@@ -19,10 +19,10 @@ JS_SUFFIXES = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
 JS_NAMES = re.compile(
     r"""^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:declare[ \t]+)?(?:abstract[ \t]+)?
     (?:
-        (?:async[ \t]+)?function[ \t]*\*?[ \t]*(?P<function>[\w$]+)
-      | class[ \t]+(?P<class>[\w$]+)
-      | (?:const|let|var)[ \t]+(?P<arrow>[\w$]+)[^=\n]*=[ \t]*(?:async[ \t]*)?
-        (?:function\b|(?:\([^)\n]*\)|[\w$]+)[^=\n]*=>)
+        (?:async[ \t]+)?function[ \t]*\*?[ \t]*(?P<function>[\w$]++)
+      | class[ \t]+(?P<class>[\w$]++)
+      | (?:const|let|var)[ \t]+(?P<arrow>[\w$]++)[^=\n]*=[ \t]*(?:async[ \t]*)?
+        (?:function\b|(?:\([^)\n]*\)|[\w$]++)[^=\n]*=>)
     )""",
     re.MULTILINE | re.VERBOSE,
 )

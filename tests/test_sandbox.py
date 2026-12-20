@@ -22,6 +22,7 @@ from toto.sandbox import (
     ensure_ready,
     run_check,
 )
+from toto.text import clean_text
 
 
 def docker_is_ready() -> bool:
@@ -199,7 +200,7 @@ def test_a_huge_project_is_refused(project: Path, monkeypatch: pytest.MonkeyPatc
     ],
 )
 def test_control_codes_are_removed(raw: str, clean: str) -> None:
-    assert sandbox._clean(raw) == clean
+    assert clean_text(raw) == clean
 
 
 @pytest.mark.parametrize(("exit_code", "could_not_run"), [(0, False), (1, False), (127, True)])

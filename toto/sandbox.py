@@ -10,7 +10,6 @@ import asyncio
 import hashlib
 import logging
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -26,6 +25,7 @@ from typing import IO, Literal
 from pydantic import BaseModel
 
 from toto.graph import Check, CommandCheck, PytestCheck
+from toto.text import clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -255,13 +255,7 @@ async def _read_end(process: asyncio.subprocess.Process) -> str:
         end += chunk
         del end[: -4 * MAX_OUTPUT_CHARS]
     await process.wait()
-    return _clean(end.decode("utf-8", errors="replace"))[-MAX_OUTPUT_CHARS:].strip()
-
-
-def _clean(text: str) -> str:
-    """Remove colours and other control codes, which could change what the terminal shows."""
-    text = re.sub(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|.)", "", text)
-    return "".join(c for c in text.replace("\r\n", "\n") if c in "\n\t" or c.isprintable())
+    return clean_text(end.decode("utf-8", errors="replace"))[-MAX_OUTPUT_CHARS:].strip()
 
 
 def _result(exit_code: int | None, output: str, seconds: float, timeout_s: float) -> CheckResult:

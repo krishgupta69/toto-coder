@@ -18,6 +18,7 @@ from toto.git import GitError
 from toto.models.manager import BYTES_PER_GB, ModelInfo, ModelManager, ModelManagerError
 from toto.run import run
 from toto.sandbox import SandboxError
+from toto.text import clean_text
 
 app = typer.Typer(
     help="TOTO Coder: small local AI models that write code together on the devices you own.",
@@ -79,9 +80,10 @@ def run_request(
         raise typer.Exit(code=1) from error
     typer.echo(f"\n{'Done' if report.passed else 'Failed'} in {report.seconds:.0f} s")
     if report.problem:
-        typer.echo(report.problem)
+        typer.echo(clean_text(report.problem))
     if report.branch:
         typer.echo(f"Branch: {report.branch}")
+        typer.echo(f"Read it before you use it: git diff HEAD...{report.branch}")
     typer.echo(f"Report: {report.path}")
     if not report.passed:
         raise typer.Exit(code=1)

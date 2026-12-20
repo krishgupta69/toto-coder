@@ -5,6 +5,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from toto.graph import CommandCheck, PytestCheck, Task
+from toto.text import clean_text
 
 
 class Attempt(BaseModel):
@@ -74,7 +75,7 @@ def render_report(report: RunReport) -> str:
         parts.append(
             "## Review\n\n" + "\n\n".join([f"{verdict}{report.review}", *report.review_notes])
         )
-    return "\n\n".join(part.strip() for part in parts) + "\n"
+    return clean_text("\n\n".join(part.strip() for part in parts)) + "\n"
 
 
 def _job_table(jobs: list[JobReport]) -> str:

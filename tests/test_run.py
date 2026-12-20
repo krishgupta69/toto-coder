@@ -282,3 +282,26 @@ async def test_a_whole_run_with_real_pytest_checks(repo: Path) -> None:
 
     assert report.passed, report.problem
     assert "assert 2 == 1" in worker.requests[2].messages[1]["content"]
+
+
+async def test_control_codes_from_the_model_never_reach_the_terminal(
+    repo: Path, checks: list[CheckResult]
+) -> None:
+    evil = task("t1", "app.py") | {"title": "\x1b]0;hacked\x07\x1b[2JDo it"}
+    shown: list[str] = []
+
+    report = await run(
+        "Change x",
+        repo,
+        TotoConfig(),
+        planner=FakeModelClient([plan(evil), APPROVED.replace("Looks", "\\u001b[31mLooks")]),
+        worker=FakeModelClient([change_x(1, 2)]),
+        on_progress=shown.append,
+    )
+
+    assert report.path is not None
+    everything = "".join(shown) + report.path.read_text(encoding="utf-8")
+    everything += git(repo, "log", "--format=%B", str(report.branch))
+    assert "Do it" in everything
+    assert "\x1b" not in everything
+    assert "\x07" not in everything

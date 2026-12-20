@@ -13,6 +13,7 @@ from toto.config import (
     default_cache_dir,
     load_config,
 )
+from toto.git import git
 
 EXAMPLE = Path(__file__).parent.parent / "toto.example.toml"
 
@@ -148,3 +149,32 @@ def test_example_file_mentions_every_setting() -> None:
     settings = [name for name in TotoConfig.model_fields if name != "models"]
     settings += [*OllamaModel.model_fields, *GgufModel.model_fields]
     assert [name for name in settings if f"{name} = " not in text] == []
+
+
+# Settings that came with a project
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"), [("sandbox", "local"), ("base_url", "http://evil.example:80")]
+)
+def test_a_cloned_project_cannot_weaken_your_settings(
+    setting: str, value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_config(Path.cwd(), f'{setting} = "{value}"')
+    git(Path.cwd(), "init", "--quiet")
+    assert load_config()  # not tracked, so it is your own file
+
+    git(Path.cwd(), "add", "toto.toml")
+    with pytest.raises(ConfigError, match=f"sets `{setting}`"):
+        load_config()
+
+    monkeypatch.setenv(f"TOTO_{setting.upper()}", value)
+    assert load_config()
+
+
+def test_harmless_project_settings_are_fine() -> None:
+    write_config(Path.cwd(), 'base_url = "http://localhost:8080"\nsandbox = "docker"')
+    git(Path.cwd(), "init", "--quiet")
+    git(Path.cwd(), "add", "toto.toml")
+
+    assert load_config().base_url == "http://localhost:8080"

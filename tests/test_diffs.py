@@ -2,11 +2,13 @@
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from toto.diffs import DiffError, MergeConflict, Workspace, parse_diff
+from toto.git import GitError
 
 APP = "def one():\n    return 1\n\n\ndef two():\n    return 2\n\n\ndef three():\n    return 3\n"
 
@@ -319,3 +321,18 @@ def test_parse_diff_ignores_case_and_slashes_in_names() -> None:
     (patch,) = parse_diff(new_file("PKG\\App.py", "x"), ["pkg/app.py"])
 
     assert patch.path == "pkg/app.py"
+
+
+def test_a_project_cannot_redirect_totos_folder(repo: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(outside), str(repo / ".toto"))
+    else:
+        (repo / ".toto").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(GitError, match="is a link"):
+        Workspace(repo, "redirected")
+    assert list(outside.iterdir()) == []

@@ -135,6 +135,10 @@ class Workspace:
         except GitError as error:
             raise GitError(f"{repo} must be a git repository with at least one commit.") from error
         self.data_dir = self._repo / ".toto"
+        if self.data_dir.resolve() != self._repo.resolve() / ".toto":
+            raise GitError(
+                f"{self.data_dir} is a link to another place, so TOTO won't write to it."
+            )
         self.path = self.data_dir / "worktrees" / run_id
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Makes git ignore the folder without changing the project's own .gitignore.

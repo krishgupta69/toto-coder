@@ -26,6 +26,7 @@ from toto.prompts import build_messages
 from toto.report import Attempt, JobReport, RunReport, write_report
 from toto.sandbox import CheckResult, SandboxError, ensure_ready, run_check
 from toto.scheduler import Event, JobFailed, Scheduler
+from toto.text import clean_text, first_line
 from toto.worker import JobInput, run_job
 
 logger = logging.getLogger(__name__)
@@ -138,11 +139,14 @@ class _Run:
         self._planner = planner
         self._worker = worker
         self._report = report
-        self._say = on_progress
+        self._on_progress = on_progress
         # Committed files only, which is also what the jobs start from.
         self._context = build_repo_context(workspace.path, CONTEXT_TOKENS)
         self._changes: dict[str, str] = {}  # job id -> the diff that landed
         self._graph = TaskGraph(goal=request, tasks=[])
+
+    def _say(self, line: str) -> None:
+        self._on_progress(clean_text(line))
 
     async def go(self, parallel: int) -> None:
         self._say("Planning...")
@@ -179,7 +183,7 @@ class _Run:
             self._say(f"{event.task.id} done" + (f" after {tries} tries" if tries > 1 else ""))
         else:
             job.reason = event.reason
-            self._say(f"{event.task.id} {event.kind}: {_first_line(event.reason)}")
+            self._say(f"{event.task.id} {event.kind}: {first_line(event.reason)}")
 
     def _job_report(self, task: Task) -> JobReport:
         return next(job for job in self._report.jobs if job.task.id == task.id)
@@ -197,7 +201,7 @@ class _Run:
             if not problem:
                 return
             if attempt <= MAX_RETRIES:
-                self._say(f"{task.id} try {attempt} didn't work: {_first_line(problem)}")
+                self._say(f"{task.id} try {attempt} didn't work: {first_line(problem)}")
         raise JobFailed(problem)
 
     async def _try_job(
@@ -233,7 +237,7 @@ class _Run:
         if not result.passed:
             return f"The check failed (exit code {result.exit_code}):\n{result.output}"
         try:
-            self._workspace.land(tree, base, f"{task.id}: {_first_line(task.title)}")
+            self._workspace.land(tree, base, f"{task.id}: {first_line(task.title)}")
         except MergeConflict as error:
             return f"Another job changed the same lines first:\n{error}"
         self._changes[task.id] = self._workspace.diff(base, tree)
@@ -341,7 +345,3 @@ class _Run:
         self._report.review = review.summary
         self._report.approved = review.approve
         return review
-
-
-def _first_line(text: str) -> str:
-    return text.strip().split("\n")[0][:160]
