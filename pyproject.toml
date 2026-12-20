@@ -20,6 +20,7 @@ toto = "toto.cli:app"
 [dependency-groups]
 dev = [
     "pre-commit>=4.7",
+    "pyflakes>=4.1.0",
     "pytest>=9.2",
     "pytest-asyncio>=1.5",
     "ruff>=0.17.8",

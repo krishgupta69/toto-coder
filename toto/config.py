@@ -92,6 +92,7 @@ class TotoConfig(BaseSettings):
     base_url: str = "http://127.0.0.1:11434"
     cache_dir: Path = Field(default_factory=default_cache_dir)
     cache_max_gb: float = Field(default=20, gt=0)
+    sandbox: Literal["docker", "local"] = "docker"
     models: dict[str, ModelEntry] = {}
 
     @field_validator("cache_dir")

@@ -31,6 +31,9 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run pytest
+      # Only the Linux machines have a Docker that can run our image. Elsewhere those tests skip.
+      - run: uv run toto sandbox build
+        if: runner.os == 'Linux'
+      - run: uv run pytest -rs
       # The tests fake the hardware, so run the real scan once on each OS.
       - run: uv run toto scan

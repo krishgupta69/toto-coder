@@ -1,5 +1,6 @@
 """The `toto` command."""
 
+import io
 import logging
 import sys
 from collections.abc import Callable, Iterator
@@ -8,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from toto import hardware
+from toto import hardware, sandbox
 from toto.config import ConfigError, TotoConfig, load_config
 from toto.models.manager import BYTES_PER_GB, ModelInfo, ModelManager, ModelManagerError
 
@@ -20,6 +21,8 @@ app = typer.Typer(
 
 models_app = typer.Typer(help="List, download and delete local models.", no_args_is_help=True)
 app.add_typer(models_app, name="models")
+sandbox_app = typer.Typer(help="Set up the sandbox that checks run in.", no_args_is_help=True)
+app.add_typer(sandbox_app, name="sandbox")
 
 # Commands that don't work yet: name -> (when it arrives, what it will do).
 PLANNED_COMMANDS = {
@@ -37,6 +40,10 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
     # This library prints its own messages, so passing them on would show them twice.
     logging.getLogger("huggingface_hub").propagate = False
+    for stream in (sys.stdout, sys.stderr):
+        # Model output can have characters that an older Windows terminal can't show.
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
 
 
 @app.command()
@@ -102,6 +109,22 @@ def models_prune(
         else:
             removed = manager.prune_cache()
             typer.echo(f"Deleted {', '.join(removed)}" if removed else "Nothing to delete")
+
+
+@sandbox_app.command("build")
+def sandbox_build() -> None:
+    """Build the Docker image that checks run in. Needs the internet once, about 60 MB."""
+    try:
+        sandbox.build_image()
+    except sandbox.SandboxError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"The sandbox is ready ({sandbox.IMAGE})")
+
+
+@sandbox_app.callback()
+def sandbox_main() -> None:
+    """Keep `build` a subcommand: Typer drops the name when a group has only one command."""
 
 
 def format_models(models: list[ModelInfo]) -> str:

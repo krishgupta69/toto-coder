@@ -24,6 +24,12 @@ base_url = "http://127.0.0.1:11434"
 # The most disk space that folder may use, in GB.
 cache_max_gb = 20
 
+# Where checks run the code that models write.
+#   "docker"   In a container without network, files or rights. Run `toto sandbox build` once.
+#   "local"    Directly on this computer, with only a time limit. For your own devices, and only
+#              when they can't run Docker.
+sandbox = "docker"
+
 # Models, one table per role. Download them with `toto models pull`.
 # These two were the best we tested on an 8 GB RTX 4060 laptop. See docs/MODELS.md.
 #
