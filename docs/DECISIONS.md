@@ -60,3 +60,21 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** small open models improve every few months. Locking in a model chosen in December 2026 would make TOTO worse over time, and a dated test log shows how the choice was made.
 - **Trade-off:** a little extra time on the days that pick models or tools.
 
+### D12. How `toto scan` turns hardware into a role and model size
+- **Chose:** use the memory of the biggest GPU if it has at least 4 GB, otherwise half the RAM. Round to whole GB, then look it up in the model tiers table.
+- **Why:** an "8 GB" RTX 4060 reports 7.996 GB, so without rounding it would be told to run a 3B model. Half the RAM leaves room for the OS, the editor and the sandbox, so an 8 GB laptop gets a 3B model instead of a 7B one that would make it swap.
+- **In the 8 to 16 GB tier:** a GPU makes the device a planner, a CPU-only device is a specialist. The table allows both, and a 7B model on a CPU is slow to plan with.
+- **Apple Silicon:** we count two thirds of the shared memory, about what macOS lets the GPU use.
+- **Trade-off:** it's a rule of thumb from total memory. It doesn't measure speed or what is free right now, and the table has no row for 16 to 24 GB, so that range gets the 7B to 8B advice.
+- **Considered:** adding up several GPUs (one model would have to be split across them), using free memory (the advice would change whenever Chrome is open), the `psutil` library (one more dependency for two numbers the OS already gives us).
+
+### D13. The first `toto.toml` found wins
+- **Chose:** look in the current folder, then the user config folder, and use only the first file. `TOTO_*` environment variables override it. Unknown keys are an error.
+- **Why:** with one file you can see every setting in one place. Rejecting unknown keys turns a typo like `cache_max_bg` into a clear message instead of a setting that silently does nothing.
+- **Trade-off:** a project file has to repeat any user setting it wants to keep.
+- **Considered:** merging both files (shorter project files, but harder to tell where a value came from).
+
+### D14. Pre-commit runs from `.githooks`, and CI tests the oldest Python
+- **Chose:** a small `.githooks/pre-commit` script that calls `pre-commit run`. CI runs on Python 3.11 and runs the real `toto scan` once per OS.
+- **Why:** this repo already points git at `.githooks` to keep commits in Krish's name, and `pre-commit install` refuses to work when that is set. This way one setup command turns on both. CI uses 3.11 because laptops usually have something newer, so only CI would notice code that needs 3.12. The tests fake the hardware, so the real scan is the only check of the macOS and Linux detection code.
+- **Considered:** dropping `.githooks` for `pre-commit install` (every clone would need the commit message hook installed separately).
