@@ -1,0 +1,1 @@
+receipt.py and invoice.py both format money the same way. Move that into one function format_price(amount) in a new file money.py, and use it in both files. What they print must not change.

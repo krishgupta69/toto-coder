@@ -1,0 +1,1 @@
+Write tests for stack.py in tests/test_stack.py. Cover push, pop, peek, size and the errors for pop and peek on an empty stack. Do not change stack.py.

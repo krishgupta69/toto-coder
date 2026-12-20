@@ -1,0 +1,1 @@
+Add a function shorten(text, limit) to titles.py, with tests in tests/test_shorten.py. It returns the text unchanged if it has at most limit characters. Otherwise it cuts at the last space that fits and adds "..." so the result, including the three dots, has at most limit characters. If no space fits, it cuts in the middle of the word. A limit below 4 raises ValueError.

@@ -1,0 +1,1 @@
+The test in tests/test_counting.py fails. Fix the bug in counting.py so that it passes. Do not change the test.

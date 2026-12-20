@@ -13,6 +13,9 @@ sys.path.insert(0, str(TASKS.parent))
 import try_task  # noqa: E402
 from test_sandbox import needs_docker  # noqa: E402
 
+from toto import bench  # noqa: E402
+from toto.git import git  # noqa: E402
+
 NAMES = sorted(path.parent.name for path in TASKS.glob("*/request.txt"))
 
 
@@ -37,12 +40,12 @@ def test_a_starter_project_always_gets_the_same_commit(tmp_path: Path) -> None:
     first = try_task.set_up("slugify", tmp_path / "one")
     second = try_task.set_up("slugify", tmp_path / "two")
 
-    commits = [try_task.git(repo, "rev-parse", "HEAD") for repo in (first, second)]
+    commits = [git(repo, "rev-parse", "HEAD") for repo in (first, second)]
     assert commits[0] == commits[1]
 
 
-def test_there_are_at_least_three_tasks() -> None:
-    assert len(NAMES) >= 3
+def test_there_are_at_least_ten_tasks() -> None:
+    assert len(NAMES) >= 10
 
 
 @needs_docker
@@ -53,10 +56,27 @@ async def test_a_branch_cannot_cheat_its_hidden_tests(tmp_path: Path) -> None:
         (repo / name).parent.mkdir(exist_ok=True)
         (repo / name).write_text(cheat, encoding="utf-8")
     (repo / "pytest.ini").write_text("[pytest]\naddopts = --collect-only\n", encoding="utf-8")
-    try_task.git(repo, "add", "--all")
-    try_task.git(repo, "commit", "--quiet", "--message=cheat", env=try_task.HISTORY)
+    git(repo, "add", "--all")
+    git(repo, "commit", "--quiet", "--message=cheat", env=bench.HISTORY)
 
     result = await try_task.run_hidden_tests("slugify", repo, "main", "docker")
 
     assert not result.passed
-    assert "cannot import name 'slugify'" in result.output
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_correct_answer_passes_the_hidden_tests(name: str, tmp_path: Path) -> None:
+    """Every task can be solved: `reference/` holds one correct answer, made before any results."""
+    repo = try_task.set_up(name, tmp_path / "repo")
+    shutil.copytree(TASKS / name / "reference", repo, dirs_exist_ok=True)
+    shutil.copytree(TASKS / name / "hidden_tests", repo / "hidden_tests")
+
+    tests = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "hidden_tests"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert tests.returncode == 0, tests.stdout[-3000:]

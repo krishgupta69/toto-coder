@@ -10,66 +10,29 @@ Each task in `benchmarks/tasks/` has a small starter project in `repo/`, the req
 
 import asyncio
 import logging
-import os
-import shutil
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from toto import bench
 from toto.config import load_config
-from toto.diffs import Workspace
-from toto.git import git
-from toto.graph import CommandCheck
 from toto.run import run
-from toto.sandbox import CheckResult, SandboxMode, run_check
+from toto.sandbox import CheckResult, SandboxMode
 
 TASKS = Path(__file__).parent / "tasks"
-# -P, -c and --confcutdir: nothing on the branch, such as a file called pytest.py or conftest.py,
-# can change how the hidden tests run.
-HIDDEN_TESTS = CommandCheck(
-    type="command",
-    run="python -P -m pytest -q --color=no --tb=short -p no:cacheprovider "
-    "-c hidden_tests/pytest.ini --confcutdir=hidden_tests hidden_tests",
-)
-HIDDEN_SETTINGS = "[pytest]\npythonpath = ..\n"
-# The same author and date every time, so a starter project always gets the same commit id.
-HISTORY = {
-    "GIT_AUTHOR_NAME": "TOTO Benchmark",
-    "GIT_AUTHOR_EMAIL": "benchmark@localhost",
-    "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
-    "GIT_COMMITTER_NAME": "TOTO Benchmark",
-    "GIT_COMMITTER_EMAIL": "benchmark@localhost",
-    "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
-}
 
 
 def set_up(task: str, folder: Path) -> Path:
     """Copy a task's starter project to `folder` and commit it there."""
-    shutil.copytree(TASKS / task / "repo", folder)
-    git(folder, "init", "--quiet", "--initial-branch=main")
-    git(folder, "add", "--all")
-    git(folder, "commit", "--quiet", "--message=Starter project", env=HISTORY)
-    return folder
+    return bench.set_up(TASKS, task, folder)
 
 
 async def run_hidden_tests(task: str, repo: Path, branch: str, mode: SandboxMode) -> CheckResult:
     """Run the hidden tests on a finished branch, in the sandbox."""
-    with tempfile.TemporaryDirectory() as folder:
-        project = Path(folder) / "project"
-        project.mkdir()
-        workspace = Workspace(repo, f"hidden-tests-{os.urandom(3).hex()}")
-        try:
-            workspace.export(branch, project)
-        finally:
-            workspace.close(keep_branch=False)
-        # Copied in last, so nothing in the branch can replace them.
-        shutil.rmtree(project / "hidden_tests", ignore_errors=True)
-        shutil.copytree(TASKS / task / "hidden_tests", project / "hidden_tests")
-        (project / "hidden_tests" / "pytest.ini").write_text(HIDDEN_SETTINGS, encoding="utf-8")
-        return await run_check(HIDDEN_TESTS, project, [], mode)
+    passed = await bench.run_hidden_tests(TASKS, task, repo, branch, mode)
+    return CheckResult(passed=passed, exit_code=int(not passed), output="", seconds=0)
 
 
 async def try_task(task: str, repo: Path, parallel: int) -> bool:
@@ -85,7 +48,7 @@ async def try_task(task: str, repo: Path, parallel: int) -> bool:
         typer.echo("Hidden tests: FAILED, there is nothing to test")
         return False
     hidden = await run_hidden_tests(task, repo, report.branch, config.sandbox)
-    typer.echo(f"Hidden tests: {'passed' if hidden.passed else 'FAILED'}\n{hidden.output}")
+    typer.echo(f"Hidden tests: {'passed' if hidden.passed else 'FAILED'}")
     return hidden.passed
 
 

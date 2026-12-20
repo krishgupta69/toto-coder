@@ -1,0 +1,1 @@
+Add a pricing page: pricing.html with its styles in pricing.css. It shows a table with a caption, a header row with the columns Plan, Price and Projects, and one row for each plan: Free costs $0 for 1 project, Team costs $12 for 10 projects and Business costs $49 for unlimited projects. The page has a title, a viewport meta tag and a link back to index.html.

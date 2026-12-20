@@ -1,0 +1,1 @@
+Add a function parse_duration(text) to times.py, with tests in tests/test_parse_duration.py. It turns durations like "1h30m", "45s" or "2h5s" into a number of seconds. The units are h, m and s. Each may appear at most once, and only in that order. Anything else raises ValueError, for example "", "90", "5m1h", "1h1h", "-5m", "1h 30m" and "1.5h".

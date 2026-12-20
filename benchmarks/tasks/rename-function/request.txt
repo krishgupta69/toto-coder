@@ -1,0 +1,1 @@
+Rename the function calc in scores.py to average_score, and update every place that uses it, including report.py and the tests. Keep what it does the same.
