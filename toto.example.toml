@@ -77,3 +77,12 @@ context = 8192
 # slots = 1                 Jobs a worker writes at the same time.
 # lease_timeout_s = 180     A job comes back if its device hasn't said it's still on it for this long.
 # heartbeat_s = 10          How often workers say they're still there. 3 missed: the device is lost.
+
+# Parts of TOTO that are switched on only when the benchmark shows they help. docs/RESULTS.md
+# has the numbers; `toto bench --compare-features` measures them again.
+[features]
+# specialists = false       Each job gets its specialist's rules and example from toto/specialists/.
+# review = false            A reviewer reads each job's change and the whole change, and problems
+#                           become new jobs. Otherwise the planner reviews the whole change once.
+# mistakes = false          Jobs are warned about similar mistakes fixed before in this project
+#                           (.toto/mistakes.jsonl). Fixed mistakes are always written down.

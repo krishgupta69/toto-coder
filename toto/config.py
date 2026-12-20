@@ -107,6 +107,16 @@ class NetworkSettings(BaseModel):
     heartbeat_s: float = Field(default=10, gt=0)
 
 
+class FeatureSettings(BaseModel):
+    """Parts of TOTO that are only on when the benchmark shows they help (docs/RESULTS.md)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    specialists: bool = False  # give each job its specialist's profile from toto/specialists/
+    review: bool = False  # the PR agent reviews each job's change and the whole change
+    mistakes: bool = False  # warn jobs about similar mistakes made before in the project
+
+
 class TotoConfig(BaseSettings):
     """Every setting TOTO understands. Unknown keys are rejected so typos don't go unnoticed."""
 
@@ -118,6 +128,7 @@ class TotoConfig(BaseSettings):
     sandbox: Literal["docker", "local"] = "docker"
     models: dict[str, ModelEntry] = {}
     network: NetworkSettings = NetworkSettings()
+    features: FeatureSettings = FeatureSettings()
 
     @field_validator("cache_dir")
     @classmethod

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from toto.graph import SPECIALISTS, Check, Task
 from toto.hardware import Gpu
 from toto.sandbox import CheckResult
-from toto.worker import JobResult
+from toto.worker import JobInput, JobResult
 
 Role = Literal["coder", "test-runner"]
 ROLES: tuple[Role, ...] = ("coder", "test-runner")
@@ -76,6 +76,23 @@ class CodeJob(_Message):
     feedback: str = ""
     attempt: int = Field(default=1, ge=1)
     context: str = ""
+    profile: bool = False  # use the specialist's profile, which every worker has
+    review: str = ""
+    past_mistakes: list[str] = Field(default=[], max_length=3)
+
+    def to_input(self) -> JobInput:
+        """The job as the worker module takes it."""
+        return JobInput(
+            self.task,
+            self.request,
+            self.files,
+            self.earlier,
+            self.feedback,
+            self.attempt,
+            profile=self.profile,
+            review=self.review,
+            past_mistakes=tuple(self.past_mistakes),
+        )
 
 
 class CheckJob(_Message):

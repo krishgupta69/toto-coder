@@ -27,32 +27,6 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    folder = tmp_path / "repo"
-    folder.mkdir()
-    (folder / "app.py").write_bytes(b"x = 1\n")
-    git(folder, "init", "-q", "-b", "main")
-    git(folder, "add", ".")
-    git(folder, "commit", "-q", "-m", "start")
-    return folder
-
-
-@pytest.fixture
-def checks(monkeypatch: pytest.MonkeyPatch) -> list[CheckResult]:
-    """Results for the next checks, in order. Every check after those passes."""
-    results: list[CheckResult] = []
-    seen: list[Check] = []
-
-    async def fake_check(check: Check, *args: Any) -> CheckResult:
-        seen.append(check)
-        return results.pop(0) if results else OK
-
-    monkeypatch.setattr(devices_module, "run_check", fake_check)
-    monkeypatch.setattr(run_module, "ensure_ready", lambda mode: None)
-    return results
-
-
 def task(id_: str, *files: str, needs: tuple[str, ...] = (), check: Any = None) -> dict[str, Any]:
     return {
         "id": id_,

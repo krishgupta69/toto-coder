@@ -14,19 +14,22 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from toto.config import TotoConfig
+from toto import mistakes
+from toto.config import FeatureSettings, TotoConfig
 from toto.context import build_repo_context
 from toto.devices import DeviceError, Devices, LocalDevices
 from toto.diffs import DiffError, MergeConflict, Workspace, new_run_id
 from toto.git import GitError
-from toto.graph import LintCheck, Task, TaskGraph, validate
+from toto.graph import Check, LintCheck, Task, TaskGraph, file_key, validate
 from toto.models.client import ChatResult, Message, ModelClient, ModelError, ModelOutputError
 from toto.models.manager import make_client
 from toto.planner import PlanError, as_one_job, plan
 from toto.prompts import build_messages
 from toto.report import Attempt, JobReport, RunReport, write_report
+from toto.review import Issue, as_text, review_all, review_job
 from toto.sandbox import CheckResult, SandboxError, ensure_ready
 from toto.scheduler import Event, JobFailed, Scheduler
+from toto.specialists import best_fit, profiles
 from toto.text import clean_text, first_line
 from toto.worker import JobInput
 
@@ -113,7 +116,14 @@ async def run(
     planner_meter = MeteredClient(planner)
     try:
         await _Run(
-            request, workspace, planner_meter, devices or here, here, report, on_progress
+            request,
+            workspace,
+            planner_meter,
+            devices or here,
+            here,
+            report,
+            on_progress,
+            config.features,
         ).go(parallel, single_job)
     finally:
         has_work = workspace.head() != workspace.start
@@ -141,6 +151,7 @@ class _Run:
         here: Devices,
         report: RunReport,
         on_progress: Callable[[str], None],
+        features: FeatureSettings | None = None,
     ) -> None:
         self._request = request
         self._workspace = workspace
@@ -153,6 +164,10 @@ class _Run:
         self._context = build_repo_context(workspace.path, CONTEXT_TOKENS)
         self._changes: dict[str, str] = {}  # job id -> the diff that landed
         self._graph = TaskGraph(goal=request, tasks=[])
+        self._features = features or FeatureSettings()
+        self._notes: dict[str, str] = {}  # job id -> something to say about it in the report
+        self._asked: dict[str, str] = {}  # job id -> what the reviewer asks that job to change
+        self._final_fixes: set[str] = set()  # jobs that fix the whole change: not reviewed again
 
     def _say(self, line: str) -> None:
         self._on_progress(clean_text(line))
@@ -166,6 +181,8 @@ class _Run:
             return
         if single_job:
             graph = as_one_job(graph)
+        if self._features.specialists:
+            graph = self._fit_specialists(graph)
         self._say(f"Plan: {len(graph.tasks)} jobs")
         for task in graph.tasks:
             needs = f" (after {', '.join(task.depends_on)})" if task.depends_on else ""
@@ -178,12 +195,33 @@ class _Run:
             self._report.passed = True
             return
         failing = await self._failing_checks(graph.tasks)
-        await self._review(graph, failing, parallel)
+        if self._features.review:
+            failing = await self._pr_review(graph, failing, parallel)
+        else:
+            failing = await self._review(graph, failing, parallel)
+        if failing:
+            self._report.problem = "The jobs don't work together:\n" + "\n".join(failing)
+        else:
+            self._report.passed = True
+
+    def _fit_specialists(self, graph: TaskGraph) -> TaskGraph:
+        """Give a job to the specialist its files suit, if the planner chose one they don't."""
+        tasks = []
+        for task in graph.tasks:
+            profile = profiles().get(task.specialist)
+            better = None
+            if profile is None or not any(profile.fits(file) for file in task.files):
+                better = best_fit(task.files)
+            if better and better != task.specialist:
+                self._notes[task.id] = f"Planned for {task.specialist}; its files suit {better}."
+                task = task.model_copy(update={"specialist": better})
+            tasks.append(task)
+        return graph.model_copy(update={"tasks": tasks})
 
     async def _do_jobs(self, graph: TaskGraph, parallel: int) -> bool:
         self._graph = graph
         for task in graph.tasks:
-            self._report.jobs.append(JobReport(task=task))
+            self._report.jobs.append(JobReport(task=task, note=self._notes.get(task.id, "")))
         outcomes = await Scheduler(graph, self._do_job, parallel, self._on_event).run()
         return all(outcome == "finished" for outcome in outcomes.values())
 
@@ -207,30 +245,51 @@ class _Run:
     async def _do_job(self, task: Task) -> None:
         report = self._job_report(task)
         feedback = ""
+        failed: tuple[str, str] | None = None  # the last try that didn't work: problem, change
         for attempt in range(1, MAX_RETRIES + 2):
             try:
-                problem, feedback = await self._try_job(task, feedback, report)
-            except (ModelError, SandboxError, GitError, DiffError, DeviceError) as error:
+                problem, feedback, diff = await self._try_job(task, feedback, report)
+            except JOB_ERRORS as error:
                 raise JobFailed(str(error)) from error
             if not problem:
+                if failed:
+                    self._remember(task, *failed)
+                if self._features.review and task.id not in self._final_fixes:
+                    await self._review_job(task, report)
                 return
+            failed = (problem, diff or "")
             if attempt <= MAX_RETRIES:
                 self._say(f"{task.id} try {attempt} didn't work: {first_line(problem)}")
         raise JobFailed(problem)
 
     async def _try_job(
-        self, task: Task, feedback: str, report: JobReport
-    ) -> tuple[str | None, str]:
-        """Do a job once. Returns what went wrong, if anything, and what to tell the worker."""
+        self, task: Task, feedback: str, report: JobReport, review: str = ""
+    ) -> tuple[str | None, str, str | None]:
+        """Do a job once. Returns what went wrong, if anything, what to tell the worker next time,
+        and the change it tried.
+        """
         base = self._workspace.head()
         files = {file: self._workspace.read(base, file) for file in task.files}
         earlier = [self._changes[id_] for id_ in self._needed_by(task) if id_ in self._changes]
         job = JobInput(
-            task, self._request, files, earlier, feedback, attempt=len(report.attempts) + 1
+            task,
+            self._request,
+            files,
+            earlier,
+            feedback,
+            attempt=len(report.attempts) + 1,
+            profile=self._features.specialists,
+            review=review or self._asked.get(task.id, ""),
+            past_mistakes=self._past_mistakes(task),
         )
         started = time.perf_counter()
         result, device = await self._devices.write(job, self._context)
-        attempt = Attempt(tokens_in=result.tokens_in, tokens_out=result.tokens_out, device=device)
+        attempt = Attempt(
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            device=device,
+            review_fix=bool(review),
+        )
         report.attempts.append(attempt)
         if result.diff is None:
             attempt.problem = result.error
@@ -239,7 +298,50 @@ class _Run:
             attempt.problem = await self._apply_and_check(task, result.diff, base, report)
             hint = f"Your last diff was:\n{result.diff}\nThe problem: {attempt.problem}"
         attempt.seconds = time.perf_counter() - started
-        return attempt.problem, hint
+        return attempt.problem, hint, result.diff
+
+    def _past_mistakes(self, task: Task) -> tuple[str, ...]:
+        if not self._features.mistakes:
+            return ()
+        text = f"{task.title} {self._request}"
+        found = mistakes.matching(self._workspace.data_dir, task.specialist, text, task.files)
+        return tuple(mistakes.describe(mistake) for mistake in found)
+
+    def _remember(self, task: Task, problem: str, bad: str) -> None:
+        """A try failed and a later one passed: keep both, so later jobs can learn from it."""
+        mistake = mistakes.Mistake(
+            specialist=task.specialist,
+            pattern=first_line(problem)[:200],
+            bad=bad,
+            fix=self._changes.get(task.id, ""),
+            run=self._report.id,
+            files=task.files,
+        )
+        try:
+            mistakes.record(self._workspace.data_dir, mistake)
+        except OSError as error:
+            logger.warning("Couldn't save to the mistakes log: %s", error)
+
+    async def _review_job(self, task: Task, report: JobReport) -> None:
+        """One review of a finished job, and at most one more try to do what the reviewer asks.
+
+        If that try doesn't pass the check, the job keeps the version that did.
+        """
+        landed = self._changes[task.id]
+        verdict = await review_job(self._planner, self._context, self._request, task.title, landed)
+        if verdict is None or verdict.approve or not verdict.issues:
+            return
+        self._say(f"{task.id}: the reviewer asks for {len(verdict.issues)} changes")
+        try:
+            problem, _, _ = await self._try_job(task, "", report, review=as_text(verdict.issues))
+        except JOB_ERRORS as error:
+            problem = str(error)
+        if problem:
+            note = "The reviewer's changes didn't pass the check, so they were left out."
+        else:
+            self._changes[task.id] = f"{landed}\n{self._changes[task.id]}"
+            note = "Changed as the reviewer asked: " + " ".join(i.problem for i in verdict.issues)
+        report.note = f"{report.note} {note}".strip()
 
     async def _apply_and_check(
         self, task: Task, diff: str, base: str, report: JobReport
@@ -304,41 +406,85 @@ class _Run:
                 failing.append(f"{task.id} ({task.title}): {result.output}")
         return failing
 
-    async def _review(self, graph: TaskGraph, failing: list[str], parallel: int) -> None:
+    async def _review(self, graph: TaskGraph, failing: list[str], parallel: int) -> list[str]:
         """Let the planner look at the whole change once, and do the fixes it asks for.
 
-        Fixes are kept only if every check still passes afterwards.
+        Returns the checks that still fail afterwards.
         """
         self._say("Reviewing...")
         review = await self._ask_for_review(failing)
-        before = self._workspace.head()
-        if review and not review.approve and review.fixes:
-            fixes = TaskGraph(
-                goal=graph.goal,
-                tasks=[
-                    fix.model_copy(update={"id": f"fix{number}", "depends_on": []})
-                    for number, fix in enumerate(review.fixes, start=1)
-                ],
-            )
-            errors = validate(fixes, self._workspace.path)
-            if errors:
-                self._report.review_notes.append(f"Its fixes weren't usable: {' '.join(errors)}")
+        if not review or review.approve:
+            return failing
+        fixes = [
+            fix.model_copy(update={"id": f"fix{number}", "depends_on": []})
+            for number, fix in enumerate(review.fixes, start=1)
+        ]
+        return await self._apply_fixes(graph, fixes, failing, parallel)
+
+    async def _pr_review(self, graph: TaskGraph, failing: list[str], parallel: int) -> list[str]:
+        """The PR agent reviews the whole change; each file it finds problems in gets a fix job."""
+        self._say("Reviewing...")
+        diff = self._workspace.diff(self._workspace.start, self._workspace.head())
+        verdict = await review_all(self._planner, self._context, self._request, diff, failing)
+        if verdict is None:
+            self._report.review_notes.append("There was no usable review.")
+            return failing
+        self._report.approved = verdict.approve
+        self._report.review = "Approved." if verdict.approve else as_text(verdict.issues)
+        return await self._apply_fixes(
+            graph, self._fix_jobs(graph, verdict.issues), failing, parallel
+        )
+
+    def _fix_jobs(self, graph: TaskGraph, issues: list[Issue]) -> list[Task]:
+        """One job per file with problems, for files the jobs changed, checked like their job."""
+        owners = {file_key(file): task for task in graph.tasks for file in task.files}
+        by_file: dict[str, list[Issue]] = {}
+        for issue in issues:
+            if file_key(issue.file) in owners:
+                by_file.setdefault(file_key(issue.file), []).append(issue)
             else:
-                self._say(f"The review asks for {len(fixes.tasks)} fixes")
-                await self._do_jobs(fixes, parallel)
-                done = [job.task for job in self._report.jobs if job.outcome == "finished"]
-                now_failing = await self._failing_checks(done)
-                if now_failing and not failing:
-                    self._workspace.reset(before)
-                    self._report.review_notes.append(
-                        "Its fixes broke a check, so they were undone."
-                    )
-                else:
-                    failing = now_failing
-        if failing:
-            self._report.problem = "The jobs don't work together:\n" + "\n".join(failing)
-        else:
-            self._report.passed = True
+                self._report.review_notes.append(
+                    f"Not fixed: {issue.file} isn't a file the jobs changed."
+                )
+        fixes = []
+        for number, (key, found) in enumerate(list(by_file.items())[:MAX_FIXES], start=1):
+            owner = owners[key]
+            file = next(file for file in owner.files if file_key(file) == key)
+            check: Check = owner.check if owner.check is not None else LINT
+            fix = Task(
+                id=f"fix{number}",
+                specialist=owner.specialist,
+                title=f"Fix what the reviewer found in {file}",
+                files=[file],
+                depends_on=[],
+                check=check,
+            )
+            self._asked[fix.id] = as_text(found)
+            fixes.append(fix)
+        return fixes
+
+    async def _apply_fixes(
+        self, graph: TaskGraph, fixes: list[Task], failing: list[str], parallel: int
+    ) -> list[str]:
+        """Do the review's fix jobs. They are kept only if no check fails that passed before."""
+        if not fixes:
+            return failing
+        fix_graph = TaskGraph(goal=graph.goal, tasks=fixes)
+        errors = validate(fix_graph, self._workspace.path)
+        if errors:
+            self._report.review_notes.append(f"Its fixes weren't usable: {' '.join(errors)}")
+            return failing
+        self._say(f"The review asks for {len(fixes)} fixes")
+        self._final_fixes.update(fix.id for fix in fixes)
+        before = self._workspace.head()
+        await self._do_jobs(fix_graph, parallel)
+        done = [job.task for job in self._report.jobs if job.outcome == "finished"]
+        now_failing = await self._failing_checks(done)
+        if now_failing and not failing:
+            self._workspace.reset(before)
+            self._report.review_notes.append("Its fixes broke a check, so they were undone.")
+            return failing
+        return now_failing
 
     async def _ask_for_review(self, failing: list[str]) -> Review | None:
         diff = self._workspace.diff(self._workspace.start, self._workspace.head())
@@ -365,6 +511,9 @@ class _Run:
         self._report.review = review.summary
         self._report.approved = review.approve
         return review
+
+
+JOB_ERRORS = (ModelError, SandboxError, GitError, DiffError, DeviceError)
 
 
 def _key_line(output: str) -> str:

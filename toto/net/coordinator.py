@@ -392,6 +392,9 @@ class NetworkDevices:
             feedback=job.feedback,
             attempt=job.attempt,
             context=context,
+            profile=job.profile,
+            review=job.review,
+            past_mistakes=list(job.past_mistakes),
         )
         chars = (
             len(context)
@@ -399,6 +402,8 @@ class NetworkDevices:
             + len(job.feedback)
             + sum(len(text) for text in job.earlier)
             + sum(len(text or "") for text in job.files.values())
+            + len(job.review)
+            + sum(len(text) for text in job.past_mistakes)
             + PROMPT_OVERHEAD_CHARS
         )
         label = f"{job.task.id} (try {job.attempt})"
@@ -458,14 +463,10 @@ class LocalWorker:
             return await self._here.check(job.check, job.project, job.files)
         assert isinstance(job, CodeJob)
         try:
-            result, _ = await self._here.write(from_wire(job), job.context)
+            result, _ = await self._here.write(job.to_input(), job.context)
         except ModelError as error:
             raise DeviceError(str(error)) from error
         return result
-
-
-def from_wire(job: CodeJob) -> JobInput:
-    return JobInput(job.task, job.request, job.files, job.earlier, job.feedback, job.attempt)
 
 
 def local_registration(config: TotoConfig, parallel: int) -> Registration:

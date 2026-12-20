@@ -15,6 +15,7 @@ from toto.diffs import DiffError, diff_files, parse_diff, render_diff
 from toto.graph import CommandCheck, PytestCheck, Task, file_key
 from toto.models.client import Message, ModelClient, ModelOutputError
 from toto.prompts import build_messages
+from toto.specialists import profiles
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ ATTEMPTS = 2
 MAX_TOKENS = 4096
 # Retries get more freedom, because a model asked the same way tends to repeat its mistake.
 TEMPERATURES = (0.2, 0.5, 0.8)
+RETRY_STEP = 0.3
 MAX_EARLIER_CHARS = 6000
 
 SPECIALIST_RULES = {
@@ -93,6 +95,9 @@ class JobInput:
     earlier: Sequence[str] = ()  # diffs of the jobs this one depends on
     feedback: str = ""  # what went wrong last time
     attempt: int = 1
+    profile: bool = False  # use the specialist's profile (toto/specialists/) instead of one line
+    review: str = ""  # what a reviewer asks to change in this job's work
+    past_mistakes: Sequence[str] = ()  # mistakes made before on similar jobs, and their fixes
 
 
 class JobResult(BaseModel):
@@ -110,7 +115,7 @@ async def run_job(job: JobInput, context: str, client: ModelClient) -> JobResult
     first_messages = build_messages(context, _prompt(job))
     messages = first_messages
     result = JobResult(diff=None)
-    temperature = TEMPERATURES[min(job.attempt, len(TEMPERATURES)) - 1]
+    temperature = _temperature(job)
     for _ in range(ATTEMPTS):
         try:
             reply = await client.chat(messages, max_tokens=MAX_TOKENS, temperature=temperature)
@@ -135,6 +140,14 @@ async def run_job(job: JobInput, context: str, client: ModelClient) -> JobResult
         result.error = None
         return result
     return result
+
+
+def _temperature(job: JobInput) -> float:
+    """Retries get more freedom, starting from the profile's own temperature if there is one."""
+    profile = profiles().get(job.task.specialist) if job.profile else None
+    if profile is None:
+        return TEMPERATURES[min(job.attempt, len(TEMPERATURES)) - 1]
+    return min(1.0, profile.temperature + RETRY_STEP * (job.attempt - 1))
 
 
 def _wants_whole_files(job: JobInput) -> bool:
@@ -238,13 +251,17 @@ def _code_blocks(text: str) -> list[tuple[str, str]]:
 def _prompt(job: JobInput) -> str:
     task = job.task
     writes_code = task.specialist in ("python", "js", "tests")
+    profile = profiles().get(task.specialist) if job.profile else None
     parts = [
         f"Your job ({task.specialist}): {task.title}",
-        SPECIALIST_RULES.get(task.specialist, ""),
-        SPECIALIST_RULES["tests"] if _also_writes_tests(task) else "",
+        profile.prompt if profile else SPECIALIST_RULES.get(task.specialist, ""),
+        SPECIALIST_RULES["tests"] if not profile and _also_writes_tests(task) else "",
         f"Only do your job, and only change these files: {', '.join(task.files)}",
         _check_note(task),
     ]
+    if job.past_mistakes:
+        lines = "\n".join(f"- {mistake}" for mistake in job.past_mistakes)
+        parts.append(f"Mistakes made before in this project. Don't make them again:\n{lines}")
     if job.earlier:
         changes = "\n".join(job.earlier)[:MAX_EARLIER_CHARS]
         parts.append(f"Already done by earlier jobs:\n{changes}")
@@ -256,10 +273,14 @@ def _prompt(job: JobInput) -> str:
     parts.append(
         f"What the user asked for, word for word. Your part must follow it exactly:\n{job.request}"
     )
+    if job.review:
+        parts.append(f"A reviewer read your work on this job and asks for this:\n{job.review}")
     if job.feedback:
         parts.append(f"You tried this job before and it didn't work.\n{job.feedback}")
         if writes_code:
             parts.append("First say in one or two sentences what caused the problem.")
+    elif job.review and writes_code:
+        parts.append("First say in one or two sentences how you will fix it.")
     elif writes_code:
         parts.append(
             "First list the rules your code has to follow, one short line each, with how you will "

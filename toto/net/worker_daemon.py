@@ -49,7 +49,7 @@ from toto.net.protocol import (
     Settings,
 )
 from toto.sandbox import MAX_PROJECT_MB, SandboxError, SandboxMode, run_check
-from toto.worker import JobInput, run_job
+from toto.worker import run_job
 
 logger = logging.getLogger(__name__)
 
@@ -288,8 +288,7 @@ class WorkerDaemon:
     async def _write(self, job: CodeJob) -> CodeDone:
         if self._client is None:
             raise ModelError("This device has no model, so it can't write code.")
-        work = JobInput(job.task, job.request, job.files, job.earlier, job.feedback, job.attempt)
-        return CodeDone(result=await run_job(work, job.context, self._client))
+        return CodeDone(result=await run_job(job.to_input(), job.context, self._client))
 
     async def _check(self, job: CheckJob) -> CheckDone:
         if self._sandbox is None:

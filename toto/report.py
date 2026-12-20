@@ -16,6 +16,7 @@ class Attempt(BaseModel):
     tokens_out: int = 0
     seconds: float = 0.0
     device: str = "this computer"
+    review_fix: bool = False  # a try to do what the reviewer asked, after the job had passed
 
 
 class JobReport(BaseModel):

@@ -7,6 +7,7 @@ import pytest
 
 from toto.config import (
     ConfigError,
+    FeatureSettings,
     GgufModel,
     NetworkSettings,
     OllamaModel,
@@ -147,9 +148,12 @@ def test_example_file_is_valid_and_matches_the_defaults() -> None:
 def test_example_file_mentions_every_setting() -> None:
     text = EXAMPLE.read_text(encoding="utf-8")
 
-    settings = [name for name in TotoConfig.model_fields if name not in ("models", "network")]
-    settings += [*OllamaModel.model_fields, *GgufModel.model_fields, *NetworkSettings.model_fields]
-    assert "[network]" in text
+    sections = {"network": NetworkSettings, "features": FeatureSettings}
+    settings = [name for name in TotoConfig.model_fields if name not in ("models", *sections)]
+    settings += [*OllamaModel.model_fields, *GgufModel.model_fields]
+    for name, section in sections.items():
+        assert f"[{name}]" in text
+        settings += list(section.model_fields)
     assert [name for name in settings if f"{name} = " not in text] == []
 
 
