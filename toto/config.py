@@ -89,6 +89,24 @@ class GgufModel(ModelSettings):
 ModelEntry = Annotated[OllamaModel | GgufModel, Field(discriminator="backend")]
 
 
+class NetworkSettings(BaseModel):
+    """How this device works with others on the same Wi-Fi (`toto serve`, `toto worker`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    port: int = Field(default=47821, ge=1024, le=65535)
+    # Empty: this computer's address on the local network. Never 0.0.0.0 unless you set it.
+    host: str = ""
+    # How other devices see this one. Empty: the computer's own name.
+    name: str = Field(default="", pattern=r"^[\w .-]{0,40}$")
+    # What this device does for a coordinator. A test runner needs a sandbox.
+    roles: list[Literal["coder", "test-runner"]] = ["coder", "test-runner"]
+    specialists: list[str] = []  # empty: any
+    slots: int = Field(default=1, ge=1, le=8)  # jobs a worker writes at the same time
+    lease_timeout_s: float = Field(default=180, ge=1)
+    heartbeat_s: float = Field(default=10, gt=0)
+
+
 class TotoConfig(BaseSettings):
     """Every setting TOTO understands. Unknown keys are rejected so typos don't go unnoticed."""
 
@@ -99,6 +117,7 @@ class TotoConfig(BaseSettings):
     cache_max_gb: float = Field(default=20, gt=0)
     sandbox: Literal["docker", "local"] = "docker"
     models: dict[str, ModelEntry] = {}
+    network: NetworkSettings = NetworkSettings()
 
     @field_validator("cache_dir")
     @classmethod
@@ -143,7 +162,11 @@ def _refuse_risky_project_settings(file: Path, config: TotoConfig) -> None:
     A `toto.toml` that git tracks came with the project, so someone else may have written it.
     """
     remote_server = (urlsplit(config.base_url).hostname or "") not in LOOPBACK_HOSTS
-    risky = {"sandbox": config.sandbox == "local", "base_url": remote_server}
+    risky = {
+        "sandbox": config.sandbox == "local",
+        "base_url": remote_server,
+        "network": bool(config.network.host),  # it could make TOTO listen on every network
+    }
     in_file = tomllib.loads(file.read_text(encoding="utf-8"))
     chosen = [
         name

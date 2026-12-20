@@ -6,6 +6,7 @@ review. Both use the same model, retries and sandbox. Then the task's hidden tes
 """
 
 import asyncio
+import contextlib
 import ipaddress
 import logging
 import os
@@ -17,7 +18,7 @@ import tempfile
 import threading
 import time
 import tomllib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -28,11 +29,13 @@ from pydantic import BaseModel
 
 from toto import __version__, hardware
 from toto.config import OllamaModel, TotoConfig
+from toto.devices import THIS_COMPUTER, Devices
 from toto.diffs import Workspace
 from toto.git import GitError, git, git_text
 from toto.graph import CommandCheck
 from toto.models.client import ModelError
 from toto.models.manager import make_client
+from toto.report import RunReport
 from toto.run import run
 from toto.sandbox import IMAGE, SandboxMode, run_check
 
@@ -159,8 +162,9 @@ async def bench(
     tasks: list[Task],
     repeat: int,
     on_progress: Callable[[str], None] = lambda line: None,
+    devices: bool = False,
 ) -> Record:
-    """Run every task in both modes `repeat` times."""
+    """Run every task in both modes `repeat` times, with paired devices if `devices`."""
     record = Record(
         date=f"{datetime.now():%Y-%m-%d}",
         toto_version=__version__,
@@ -174,6 +178,35 @@ async def bench(
         results=[],
     )
     await _warm_up(config)
+    async with _network(config, devices, on_progress) as network:
+        await _run_all(config, folder, tasks, repeat, on_progress, record, network)
+    return record
+
+
+@contextlib.asynccontextmanager
+async def _network(
+    config: TotoConfig, wanted: bool, on_progress: Callable[[str], None]
+) -> AsyncIterator[Devices | None]:
+    """Paired devices for the whole benchmark, or None to use this computer alone."""
+    if not wanted:
+        yield None
+        return
+    from toto.net.commands import devices_up  # noqa: PLC0415 - only loaded when it's used
+
+    worker = make_client(config, "worker" if "worker" in config.models else "planner")
+    async with devices_up(config, worker, 2, on_progress) as running:
+        yield running.devices
+
+
+async def _run_all(
+    config: TotoConfig,
+    folder: Path,
+    tasks: list[Task],
+    repeat: int,
+    on_progress: Callable[[str], None],
+    record: Record,
+    network: Devices | None,
+) -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         for number in range(1, repeat + 1):
             for task in tasks:
@@ -181,11 +214,10 @@ async def bench(
                 for mode in MODES if number % 2 else reversed(MODES):
                     repo = set_up(folder, task.name, Path(temp) / f"{task.name}-{mode}-{number}")
                     on_progress(f"{task.name} ({mode}, run {number} of {repeat})...")
-                    result = await _measure(config, folder, task, mode, number, repo)
+                    result = await _measure(config, folder, task, mode, number, repo, network)
                     record.results.append(result)
                     verdict = "passed" if result.passed else "failed"
                     on_progress(f"  hidden tests {verdict} in {result.seconds:.0f} s")
-    return record
 
 
 async def _warm_up(config: TotoConfig) -> None:
@@ -199,11 +231,18 @@ async def _warm_up(config: TotoConfig) -> None:
 
 
 async def _measure(
-    config: TotoConfig, folder: Path, task: Task, mode: Mode, number: int, repo: Path
+    config: TotoConfig,
+    folder: Path,
+    task: Task,
+    mode: Mode,
+    number: int,
+    repo: Path,
+    network: Devices | None = None,
 ) -> Result:
+    options: dict[str, Any] = {"devices": network, "parallel": 32} if network else {}
     with count_cloud_calls() as calls, PowerMeter() as gpu, CpuEnergy() as cpu:
         started = time.perf_counter()
-        report = await run(task.request, repo, config, single_job=mode == "baseline")
+        report = await run(task.request, repo, config, single_job=mode == "baseline", **options)
         seconds = time.perf_counter() - started
     passed = False
     if report.branch:
@@ -220,8 +259,7 @@ async def _measure(
         seconds=round(seconds, 1),
         tokens_in=tokens_in,
         tokens_out=tokens_out,
-        # Every job runs on this computer until devices can join (Day 5).
-        tokens_by_device={"this computer": tokens_in + tokens_out},
+        tokens_by_device=_tokens_by_device(report),
         jobs=len(report.jobs),
         attempts=len(attempts),
         cloud_calls=len(calls),
@@ -229,6 +267,15 @@ async def _measure(
         cpu_wh=cpu.watt_hours,
         problem=report.problem[:500],
     )
+
+
+def _tokens_by_device(report: RunReport) -> dict[str, int]:
+    """Planning and reviews happen here; each try at a job counts for the device that made it."""
+    counts = {THIS_COMPUTER: report.planner_tokens_in + report.planner_tokens_out}
+    for attempt in (attempt for job in report.jobs for attempt in job.attempts):
+        counts[attempt.device] = counts.get(attempt.device, 0) + attempt.tokens_in
+        counts[attempt.device] += attempt.tokens_out
+    return counts
 
 
 # Cloud calls
@@ -542,6 +589,8 @@ def run_bench(
     names: Sequence[str],
     repeat: int,
     on_progress: Callable[[str], None],
+    devices: bool = False,
 ) -> Record:
     """Run the benchmark from synchronous code, such as the command line."""
-    return asyncio.run(bench(config, folder, load_tasks(folder, names), repeat, on_progress))
+    tasks = load_tasks(folder, names)
+    return asyncio.run(bench(config, folder, tasks, repeat, on_progress, devices))

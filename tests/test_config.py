@@ -8,6 +8,7 @@ import pytest
 from toto.config import (
     ConfigError,
     GgufModel,
+    NetworkSettings,
     OllamaModel,
     TotoConfig,
     default_cache_dir,
@@ -146,8 +147,9 @@ def test_example_file_is_valid_and_matches_the_defaults() -> None:
 def test_example_file_mentions_every_setting() -> None:
     text = EXAMPLE.read_text(encoding="utf-8")
 
-    settings = [name for name in TotoConfig.model_fields if name != "models"]
-    settings += [*OllamaModel.model_fields, *GgufModel.model_fields]
+    settings = [name for name in TotoConfig.model_fields if name not in ("models", "network")]
+    settings += [*OllamaModel.model_fields, *GgufModel.model_fields, *NetworkSettings.model_fields]
+    assert "[network]" in text
     assert [name for name in settings if f"{name} = " not in text] == []
 
 
@@ -170,6 +172,15 @@ def test_a_cloned_project_cannot_weaken_your_settings(
 
     monkeypatch.setenv(f"TOTO_{setting.upper()}", value)
     assert load_config()
+
+
+def test_a_cloned_project_cannot_choose_where_toto_listens() -> None:
+    write_config(Path.cwd(), '[network]\nhost = "0.0.0.0"')
+    git(Path.cwd(), "init", "--quiet")
+    git(Path.cwd(), "add", "toto.toml")
+
+    with pytest.raises(ConfigError, match="sets `network`"):
+        load_config()
 
 
 def test_harmless_project_settings_are_fine() -> None:

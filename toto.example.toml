@@ -61,3 +61,19 @@ context = 8192
 # backend = "ollama"
 # model = "granite4.2:3b"
 # context = 16384
+
+# Working with other devices on the same Wi-Fi: `toto serve`, `toto worker`, and runs with
+# --devices. See docs/DEVICES.md. Every line here is the default.
+[network]
+# port = 47821              The coordinator listens here. Allow it through the firewall on Private
+#                           networks only.
+# host = ""                 Empty: this computer's address on its home network. Never 0.0.0.0
+#                           unless you set it, and a project's own toto.toml can't set it.
+# name = ""                 How other devices see this one. Empty: the computer's name.
+# roles = ["coder", "test-runner"]
+#                           What this device does when it's a worker. A coder writes code with its
+#                           own model; a test runner runs checks and needs Docker (or sandbox = "local").
+# specialists = []          Only take jobs for these, like ["html", "css"]. Empty: any.
+# slots = 1                 Jobs a worker writes at the same time.
+# lease_timeout_s = 180     A job comes back if its device hasn't said it's still on it for this long.
+# heartbeat_s = 10          How often workers say they're still there. 3 missed: the device is lost.

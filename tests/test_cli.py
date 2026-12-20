@@ -6,9 +6,10 @@ import pytest
 from typer.testing import CliRunner
 
 from toto import hardware
-from toto.cli import PLANNED_COMMANDS, app, format_size
+from toto.cli import app, format_size
 from toto.hardware import Gpu, HardwareReport
 from toto.models.manager import ModelInfo, ModelManager, ModelManagerError
+from toto.net.pairing import DeviceStore
 
 runner = CliRunner()
 
@@ -60,12 +61,32 @@ def test_bad_config_is_a_short_error_not_a_traceback() -> None:
     assert "nope" in result.stderr
 
 
-@pytest.mark.parametrize("name", PLANNED_COMMANDS)
-def test_planned_commands_say_when_they_arrive(name: str) -> None:
-    result = runner.invoke(app, [name, "some argument", "--repo", "."])
+def test_devices_says_how_to_add_one_when_there_are_none() -> None:
+    result = runner.invoke(app, ["devices"])
 
     assert result.exit_code == 0
-    assert PLANNED_COMMANDS[name][0] in result.output
+    assert "No devices are paired" in result.output
+
+
+def test_devices_lists_paired_devices_and_removes_them(isolated_config: Path) -> None:
+    store = DeviceStore(isolated_config / "coordinator" / "devices.json", "omen")
+    store.add("old-laptop")
+
+    listed = runner.invoke(app, ["devices"])
+    removed = runner.invoke(app, ["devices", "remove", "old-laptop"])
+    again = runner.invoke(app, ["devices", "remove", "old-laptop"])
+
+    assert "old-laptop" in listed.output and "offline" in listed.output
+    assert "No coordinator is running here" in listed.output
+    assert removed.exit_code == 0 and "Removed old-laptop" in removed.output
+    assert again.exit_code == 1
+
+
+def test_worker_refuses_an_unknown_role() -> None:
+    result = runner.invoke(app, ["worker", "--roles", "boss"])
+
+    assert result.exit_code == 1
+    assert "unknown role boss" in result.stderr
 
 
 MODELS_TOML = """

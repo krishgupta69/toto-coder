@@ -16,6 +16,10 @@ from toto.config import ConfigError, TotoConfig, load_config
 from toto.context import ContextError
 from toto.git import GitError
 from toto.models.manager import BYTES_PER_GB, ModelInfo, ModelManager, ModelManagerError
+from toto.net import commands
+from toto.net.coordinator import NetworkError, device_name
+from toto.net.discovery import Found
+from toto.net.protocol import ROLES, DeviceView
 from toto.run import run
 from toto.sandbox import SandboxError
 from toto.text import clean_text
@@ -31,12 +35,10 @@ app.add_typer(models_app, name="models")
 sandbox_app = typer.Typer(help="Set up the sandbox that checks run in.", no_args_is_help=True)
 app.add_typer(sandbox_app, name="sandbox")
 
-# Commands that don't work yet: name -> (when it arrives, what it will do).
-PLANNED_COMMANDS = {
-    "serve": ("on Day 5", "Let other devices on your Wi-Fi join this one."),
-    "worker": ("on Day 5", "Join a coordinator and take jobs from it."),
-    "devices": ("on Day 5", "Show the devices in the swarm."),
-}
+devices_app = typer.Typer(help="Show or remove the devices paired with this computer.")
+app.add_typer(devices_app, name="devices")
+
+NETWORK_ERRORS = (NetworkError, ContextError, GitError, ModelManagerError, SandboxError)
 
 
 @app.callback()
@@ -68,13 +70,22 @@ def run_request(
     repo: Annotated[
         Path, typer.Option(help="The project to work on. Must be a git repo.")
     ] = Path(),
-    parallel: Annotated[int, typer.Option(min=1, help="Most jobs to do at the same time.")] = 2,
+    parallel: Annotated[
+        int, typer.Option(min=1, help="Most jobs this computer does at the same time.")
+    ] = 2,
+    devices: Annotated[
+        bool, typer.Option(help="Share the jobs with paired devices running `toto worker`.")
+    ] = False,
 ) -> None:
     """Build a coding request. The result is a new branch; your own files aren't touched."""
     config = _load_config()
     try:
-        report = asyncio.run(run(request, repo, config, parallel=parallel, on_progress=typer.echo))
-    except (ContextError, GitError, ModelManagerError, SandboxError) as error:
+        if devices:
+            work = commands.run_with_devices(request, repo, config, parallel, typer.echo)
+        else:
+            work = run(request, repo, config, parallel=parallel, on_progress=typer.echo)
+        report = asyncio.run(work)
+    except NETWORK_ERRORS as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(f"\n{'Done' if report.passed else 'Failed'} in {report.seconds:.0f} s")
@@ -100,13 +111,16 @@ def bench_command(
     results: Annotated[
         Path, typer.Option(help="The report to write, after a run of all tasks.")
     ] = Path("docs/RESULTS.md"),
+    devices: Annotated[
+        bool, typer.Option(help="Share the jobs with paired devices running `toto worker`.")
+    ] = False,
 ) -> None:
     """Compare TOTO with one model doing each task alone, using hidden tests."""
     config = _load_config()
     names = [name.strip() for name in tasks.split(",") if name.strip()]
     try:
-        record = bench.run_bench(config, tasks_dir, names, repeat, typer.echo)
-    except (ValueError, ContextError, GitError, ModelManagerError, SandboxError) as error:
+        record = bench.run_bench(config, tasks_dir, names, repeat, typer.echo, devices=devices)
+    except (ValueError, *NETWORK_ERRORS) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
     raw = bench.save(record, Path(".toto/bench"))
@@ -118,6 +132,127 @@ def bench_command(
         results.write_text(report, encoding="utf-8")
         typer.echo(f"\nWrote {results}")
     typer.echo(f"Raw numbers: {raw}")
+
+
+@app.command()
+def serve(
+    port: Annotated[int | None, typer.Option(help="Port to listen on. Default: 47821.")] = None,
+) -> None:
+    """Let devices on your Wi-Fi pair with this computer and fetch models from it."""
+    config = _with_port(_load_config(), port)
+    try:
+        asyncio.run(commands.serve(config, typer.echo))
+    except KeyboardInterrupt:
+        typer.echo("Stopped.")
+    except NetworkError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+
+@app.command()
+def worker(
+    coordinator: Annotated[
+        str,
+        typer.Option(help="Its address, like http://192.168.1.5:47821. Default: find it on Wi-Fi."),
+    ] = "",
+    name: Annotated[str, typer.Option(help="How the coordinator shows this device.")] = "",
+    roles: Annotated[
+        str, typer.Option(help="coder, test-runner or both, with a comma. Default: from toto.toml.")
+    ] = "",
+    model: Annotated[
+        str, typer.Option(help="Use this model of the coordinator's, if this device has none.")
+    ] = "",
+    code: Annotated[
+        str, typer.Option(help="The pairing code, if you can't type it in (it works only once).")
+    ] = "",
+) -> None:
+    """Join a coordinator on your Wi-Fi and do jobs for it with this device's model and sandbox."""
+    config = _load_config()
+    chosen = [role.strip() for role in roles.split(",") if role.strip()] or config.network.roles
+    unknown = [role for role in chosen if role not in ROLES]
+    if unknown:
+        typer.echo(f"Error: unknown role {unknown[0]}. Use: {', '.join(ROLES)}", err=True)
+        raise typer.Exit(code=1)
+    try:
+        asyncio.run(
+            commands.work(
+                config,
+                url=coordinator,
+                name=name or device_name(config),
+                roles=[role for role in ROLES if role in chosen],
+                model=model,
+                say=typer.echo,
+                ask_code=lambda: code or typer.prompt("Pairing code").strip(),
+                choose=_choose_coordinator,
+            )
+        )
+    except KeyboardInterrupt:
+        typer.echo("Stopped.")
+    except NETWORK_ERRORS as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+
+
+def _choose_coordinator(found: list[Found]) -> Found:
+    for number, item in enumerate(found, start=1):
+        typer.echo(f"  {number}. {item.name} at {item.url}")
+    number = typer.prompt("Which one", type=typer.IntRange(1, len(found)))
+    return found[number - 1]
+
+
+@devices_app.callback(invoke_without_command=True)
+def devices_list(context: typer.Context) -> None:
+    """Show each paired device: what it does, its model, its job and its last heartbeat."""
+    if context.invoked_subcommand:
+        return
+    views, live = asyncio.run(commands.list_devices())
+    if not views:
+        typer.echo("No devices are paired. Run `toto serve` here and `toto worker` on them.")
+        return
+    typer.echo(format_devices(views))
+    if not live:
+        typer.echo("\nNo coordinator is running here, so this only lists the paired devices.")
+
+
+@devices_app.command("remove")
+def devices_remove(
+    device: Annotated[str, typer.Argument(help="The device's name or id.")],
+) -> None:
+    """Unpair a device. It can't connect again unless it pairs with a new code."""
+    removed = commands.remove_device(device)
+    if not removed:
+        typer.echo(f"No paired device called {device}.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"Removed {', '.join(removed)}.")
+
+
+def format_devices(views: list[DeviceView]) -> str:
+    rows = [("Device", "Status", "Roles", "Model", "Job", "Last heartbeat", "Address")]
+    for view in views:
+        seen = "" if view.last_seen_s is None else f"{view.last_seen_s:.0f} s ago"
+        rows.append(
+            (
+                view.name,
+                view.status,
+                ", ".join(view.roles),
+                view.model,
+                ", ".join(view.jobs),
+                seen,
+                view.address,
+            )
+        )
+    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    return "\n".join(
+        "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        for row in rows
+    )
+
+
+def _with_port(config: TotoConfig, port: int | None) -> TotoConfig:
+    if port is None:
+        return config
+    network = config.network.model_copy(update={"port": port})
+    return config.model_copy(update={"network": network})
 
 
 @models_app.command("list")
@@ -260,19 +395,3 @@ def _load_config() -> TotoConfig:
     except ConfigError as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
-
-
-def _planned(name: str, arrives: str) -> Callable[[], None]:
-    def command() -> None:
-        typer.echo(f"`toto {name}` isn't built yet. It arrives {arrives}.")
-
-    return command
-
-
-for _name, (_arrives, _help) in PLANNED_COMMANDS.items():
-    # Accept any arguments, so `toto run "add a page" --repo .` gets the message, not a usage error.
-    app.command(
-        _name,
-        help=f"{_help} (arrives {_arrives})",
-        context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
-    )(_planned(_name, _arrives))

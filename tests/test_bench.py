@@ -9,11 +9,13 @@ from typing import Any
 import pytest
 
 from toto import bench, hardware
+from toto import devices as devices_module
 from toto import run as run_module
 from toto.config import TotoConfig
 from toto.graph import Check, LintCheck, PytestCheck, Task, TaskGraph
 from toto.models.client import FakeModelClient
 from toto.planner import as_one_job
+from toto.report import Attempt, JobReport, RunReport
 from toto.sandbox import CheckResult
 
 APPROVED = json.dumps({"approve": True, "summary": "Fine.", "fixes": []})
@@ -122,7 +124,7 @@ async def test_a_benchmark_runs_both_modes_and_measures_them(
         return task == "one"
 
     monkeypatch.setattr(bench, "run", fake_run)
-    monkeypatch.setattr(run_module, "run_check", fake_check)
+    monkeypatch.setattr(devices_module, "run_check", fake_check)
     monkeypatch.setattr(run_module, "ensure_ready", lambda mode: None)
     monkeypatch.setattr(bench, "run_hidden_tests", hidden)
     lines: list[str] = []
@@ -250,3 +252,27 @@ def test_tasks_used_while_developing_prompts_are_counted_apart() -> None:
     assert (
         "On the 1 tasks not used while developing the prompts, the baseline passed 1 of 1" in text
     )
+
+
+PLAN_TASK = {
+    "id": "t1",
+    "specialist": "python",
+    "title": "Do it",
+    "files": ["a.py"],
+    "depends_on": [],
+    "check": {"type": "lint"},
+}
+
+
+def test_tokens_are_counted_for_the_device_that_used_them() -> None:
+    report = RunReport(
+        id="r", request="x", branch=None, planner_tokens_in=100, planner_tokens_out=50
+    )
+    job = JobReport(task=Task.model_validate(PLAN_TASK))
+    job.attempts = [
+        Attempt(tokens_in=10, tokens_out=5, device="phone"),
+        Attempt(tokens_in=20, tokens_out=5),
+    ]
+    report.jobs = [job]
+
+    assert bench._tokens_by_device(report) == {"this computer": 175, "phone": 15}
