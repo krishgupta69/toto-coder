@@ -107,3 +107,25 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Surprise:** bigger wasn't better at diffs. The 7B changed a line into the same line, so its diff applied and fixed nothing.
 - **Trade-off:** the two together are about 9 GB, more than the GPU has, so Ollama may have to swap them. The planner only runs at the start and end of a run, so that should happen rarely. One model for both roles is still possible: use the same model in both tables.
 - **Considered:** Granite 4.2 8B (good plans, but slower, rambling and slightly too big for the GPU), MiMo V2.6 9B (newest, but needs a newer Ollama than this laptop has).
+
+### D20. One coroutine makes every scheduling decision
+- **Chose:** the scheduler is a single asyncio loop. It starts the jobs that are ready, waits for one to end, records it and repeats. Jobs run side by side, but only the loop changes the state.
+- **Why:** with one decision-maker there are no race conditions to find and no locks that can be left closed. "Is this file free?" is worked out from the list of running jobs each time, so a crashed job can't keep a file locked.
+- **How we know:** 30 random job graphs check that order, file locks, the parallel limit and failures always hold. Graphs that could wait forever are refused before anything starts.
+- **Considered:** an `asyncio.Lock` per file (two jobs that each hold one file and want the other's would wait forever), threads (harder to test and to cancel).
+
+### D21. File locks compare cleaned-up names
+- **Chose:** `./a.py`, `a.py`, `A.py` and `api\a.py` style spellings are reduced to one name before comparing. Folders can't be listed as files.
+- **Why:** on Windows and macOS those are the same file, so comparing the raw text would let two jobs edit it at once.
+- **Trade-off:** on Linux `A.py` and `a.py` are different files, and we run their jobs one after the other anyway. That costs a little time and is never wrong.
+
+### D22. The plan is checked by code, and some mistakes are caught by meaning
+- **Chose:** the planner is forced into the JSON schema, then `validate` lists every other problem in plain words. The planner gets one retry with that list.
+- **Why:** a schema can't see cycles, missing dependencies or paths outside the repo. Two extra rules earn their place: paths inside `.git` are refused, because git runs hooks from there outside the sandbox, and a job can't be checked with tests that a later job writes, because it could never pass.
+- **Trade-off:** it can't tell whether a plan is *good*. In one trial the planner checked a rename with a `grep` that passes only if the old name is still there.
+- **Considered:** more retries (slower, and a model that fails twice rarely gets it on the third try).
+
+### D23. The repo description is one line per file, and over budget tests go first
+- **Chose:** full paths with function and class names, sorted, and no dates or sizes. Over budget, summaries are dropped before files, starting with tests and the deepest folders.
+- **Why:** the same repo gives exactly the same text, so the model server can reuse its work on it for every job. Full paths are what the planner has to write back, so it never has to join up an indented tree.
+- **Trade-off:** tokens are estimated as four characters each. That's rough, but it needs no tokenizer and works for every model.

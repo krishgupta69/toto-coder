@@ -2,7 +2,7 @@
 
 Seven days, one goal per day. A day is done only when its "Done when" checks pass. Tick boxes as you go.
 
-**Current day: 1**
+**Current day: 3**
 
 ## Rules for every day
 
@@ -33,11 +33,11 @@ Done when: `toto scan` prints a readable report, `toto models pull` downloads a 
 
 ## Day 2: Planner and scheduler
 
-- [ ] Repo context builder: file tree + short per-file summary (function and class names) under a token budget
-- [ ] Planner: request + repo context -> `TaskGraph` JSON, forced with a JSON schema
-- [ ] Graph validation: unique ids, no cycles, every task has a specialist, files and a check
-- [ ] Scheduler: up to N jobs at once, respects `depends_on`, never lets two running jobs edit the same file
-- [ ] Shared repo context goes first in every job prompt so the model server's prompt cache reuses it
+- [x] Repo context builder: file tree + short per-file summary (function and class names) under a token budget
+- [x] Planner: request + repo context -> `TaskGraph` JSON, forced with a JSON schema
+- [x] Graph validation: unique ids, no cycles, every task has a specialist, files and a check
+- [x] Scheduler: up to N jobs at once, respects `depends_on`, never lets two running jobs edit the same file
+- [x] Shared repo context goes first in every job prompt so the model server's prompt cache reuses it
 
 Done when: unit tests (with `FakeModelClient`) cover valid and broken graphs, dependency order and file locks.
 

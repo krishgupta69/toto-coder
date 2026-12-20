@@ -12,3 +12,6 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - `benchmarks/compare_models.py` compares models on five short coding prompts without running any code they write.
 - Settings from `toto.toml` or `TOTO_*` environment variables, with every option explained in `toto.example.toml`.
 - CI on Windows, macOS and Linux, plus ruff and a gitleaks secret scan before every commit.
+- A planner that turns a request into a checked job graph, with one retry when the plan has mistakes.
+- A scheduler that runs jobs in the right order and in parallel, and never lets two jobs edit the same file.
+- A short, repeatable description of a repo that fits a token budget and starts every prompt.

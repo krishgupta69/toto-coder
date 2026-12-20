@@ -53,7 +53,7 @@ TaskGraph (planner output):
 }
 ```
 
-Rules: ids unique, no cycles, `files` relative to repo root, every task has a check.
+Rules: ids unique and made of letters, digits, `-` and `_`; no cycles; `files` relative to the repo root, never a folder and never inside `.git` or `.toto`; every task has a check; a `pytest` check only uses tests that exist or that this job or an earlier one writes.
 
 Device registration (worker -> coordinator):
 
