@@ -45,6 +45,8 @@ addopts = "--strict-markers"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Starter projects stay as they are: some have bugs on purpose.
+extend-exclude = ["benchmarks/tasks"]
 
 [tool.ruff.lint]
 # T20 bans print() and PTH enforces pathlib, both rules from CLAUDE.md.

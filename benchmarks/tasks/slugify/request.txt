@@ -1,0 +1,1 @@
+Add a function slugify(text) to textkit/text.py, with tests in tests/test_slugify.py. It turns a title into a web address: lowercase, accented letters become plain letters, every run of characters other than a-z and 0-9 becomes one hyphen, and there is no hyphen at the start or end. For example "Café & Crème!" becomes "cafe-creme". If nothing is left it returns an empty string.

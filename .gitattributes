@@ -1,2 +1,4 @@
 # Git hooks are shell scripts: Windows line endings would break them.
 .githooks/* text eol=lf
+# Benchmark projects must be the same on every system.
+benchmarks/tasks/** text eol=lf

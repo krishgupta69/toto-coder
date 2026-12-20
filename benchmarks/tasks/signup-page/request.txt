@@ -1,0 +1,1 @@
+Add a signup page: signup.html, with its styles in signup.css. The page has a form that sends a POST to /signup, with an email field, a password field and a submit button. Both fields are required and each has a label connected to it. The page has a title and a viewport meta tag so it works on phones, and links to signup.css.
