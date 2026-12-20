@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run ruff and the gitleaks secret scan (see .pre-commit-config.yaml) before each commit.
+# Enable once per clone:  git config core.hooksPath .githooks
+exec uv run pre-commit run
