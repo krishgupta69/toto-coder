@@ -31,9 +31,10 @@ TASKS = Path(__file__).parent / "tasks"
 # can change how the hidden tests run.
 HIDDEN_TESTS = CommandCheck(
     type="command",
-    run="python -P -m pytest -q --color=no --tb=short -p no:cacheprovider -c /dev/null "
-    "--rootdir=. -o pythonpath=. --confcutdir=hidden_tests hidden_tests",
+    run="python -P -m pytest -q --color=no --tb=short -p no:cacheprovider "
+    "-c hidden_tests/pytest.ini --confcutdir=hidden_tests hidden_tests",
 )
+HIDDEN_SETTINGS = "[pytest]\npythonpath = ..\n"
 # The same author and date every time, so a starter project always gets the same commit id.
 HISTORY = {
     "GIT_AUTHOR_NAME": "TOTO Benchmark",
@@ -67,6 +68,7 @@ async def run_hidden_tests(task: str, repo: Path, branch: str, mode: SandboxMode
         # Copied in last, so nothing in the branch can replace them.
         shutil.rmtree(project / "hidden_tests", ignore_errors=True)
         shutil.copytree(TASKS / task / "hidden_tests", project / "hidden_tests")
+        (project / "hidden_tests" / "pytest.ini").write_text(HIDDEN_SETTINGS, encoding="utf-8")
         return await run_check(HIDDEN_TESTS, project, [], mode)
 
 
