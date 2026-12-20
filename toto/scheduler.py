@@ -27,11 +27,16 @@ class Event:
     reason: str = ""
 
 
+class JobFailed(Exception):
+    """Raise this in `run_job` when a job can't be done. The message says why."""
+
+
 class Scheduler:
     """Runs each job in `graph` once by calling `run_job`.
 
-    A job succeeds when `run_job` returns and fails for good when it raises. Retries belong inside
-    `run_job`, so the files stay locked between attempts.
+    A job succeeds when `run_job` returns and fails for good when it raises. `JobFailed` is the
+    expected way to fail. Anything else also fails only that job, but is logged as a bug. Retries
+    belong inside `run_job`, so the files stay locked between attempts.
     """
 
     def __init__(
@@ -96,7 +101,8 @@ class Scheduler:
             outcomes[id_] = "finished"
             self._on_event(Event("finished", task))
             return
-        logger.debug("Job %s failed", id_, exc_info=error)
+        if not isinstance(error, JobFailed):
+            logger.error("Job %s stopped because of an unexpected error", id_, exc_info=error)
         outcomes[id_] = "failed"
         self._on_event(Event("failed", task, str(error) or type(error).__name__))
         self._skip_dependents(id_, outcomes)

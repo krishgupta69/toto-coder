@@ -5,6 +5,8 @@ schema would reject, such as an unknown specialist, so that `validate` can expla
 once. The JSON schema given to the planner is strict.
 """
 
+import re
+import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -15,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validat
 SPECIALISTS = ("html", "css", "js", "python", "tests", "docs")
 # Git runs hooks and settings from .git as code, and .toto holds TOTO's own run data.
 PROTECTED_FOLDERS = {".git", ".toto"}
+TASK_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")  # safe to use in file and branch names
 
 
 class _Strict(BaseModel):
@@ -68,8 +71,12 @@ class Task(_Strict):
     @field_validator("files")
     @classmethod
     def _clean_paths(cls, files: list[str]) -> list[str]:
-        """Write each path one way: forward slashes, no `./` and no doubled slashes."""
-        return [str(PurePosixPath(file.strip().replace("\\", "/"))) for file in files]
+        """Write each path one way: forward slashes, no `./` and no doubled slashes.
+
+        A slash at the end is kept, so that `validate` can tell that a folder was meant.
+        """
+        paths = [file.strip().replace("\\", "/") for file in files]
+        return [f"{PurePosixPath(path)}{'/' * path.endswith('/')}" for path in paths]
 
 
 class TaskGraph(_Strict):
@@ -80,15 +87,24 @@ class TaskGraph(_Strict):
 
 
 def file_key(file: str) -> str:
-    """Identify a file for locking. Windows and macOS treat `A.py` and `a.py` as one file."""
-    return file.casefold()
+    """Identify a file for locking.
+
+    Windows and macOS treat `A.py` and `a.py` as one file, and macOS also ignores the two ways
+    Unicode can store an accented letter.
+    """
+    return unicodedata.normalize("NFC", file).casefold()
 
 
 def validate(graph: TaskGraph, repo: Path) -> list[str]:
     """Return everything wrong with a graph, in words a person or a model can act on."""
     errors = validate_structure(graph)
+    # Only needs sound ids and dependencies, so report it together with the other problems.
+    too_late = [] if errors else _tests_that_come_too_late(graph, repo)
+    folders = {parent for task in graph.tasks for file in task.files for parent in _parents(file)}
     for task in graph.tasks:
         name = f"Task '{task.id}'"
+        if not TASK_ID.fullmatch(task.id):
+            errors.append(f"{name} needs an id with only letters, digits, - and _.")
         if task.specialist not in SPECIALISTS:
             errors.append(
                 f"{name} has unknown specialist '{task.specialist}'. "
@@ -98,12 +114,12 @@ def validate(graph: TaskGraph, repo: Path) -> list[str]:
             errors.append(f"{name} lists no files.")
         for file in task.files:
             problem = _path_problem(file, repo)
+            if not problem and (file_key(file) in folders or _is_folder(file, repo)):
+                problem = "it's a folder, so list the files in it instead"
             if problem:
                 errors.append(f"{name} has a bad path '{file}': {problem}.")
         errors += [f"{name} {problem}." for problem in _check_problems(task.check, repo)]
-    if not errors:
-        errors = _tests_that_come_too_late(graph, repo)
-    return errors
+    return errors + too_late
 
 
 def validate_structure(graph: TaskGraph) -> list[str]:
@@ -159,12 +175,12 @@ def _tests_that_come_too_late(graph: TaskGraph, repo: Path) -> list[str]:
     """Find jobs whose check needs a test file that nobody has written by then.
 
     Such a job can never pass, and it is an easy mistake: "write the code" checked by the tests
-    that a later job writes. Only call this on a graph without other errors.
+    that a later job writes.
     """
     tasks = {task.id: task for task in graph.tasks}
     errors = []
     for task in graph.tasks:
-        if not isinstance(task.check, PytestCheck):
+        if not isinstance(task.check, PytestCheck) or _check_problems(task.check, repo):
             continue
         path = PurePosixPath(task.check.path.partition("::")[0].replace("\\", "/"))
         done_by_then = {task.id}
@@ -181,6 +197,15 @@ def _tests_that_come_too_late(graph: TaskGraph, repo: Path) -> list[str]:
                 "job writes it before then. Use a lint check, or put the test file in this job."
             )
     return errors
+
+
+def _parents(file: str) -> list[str]:
+    """Lock keys of the folders a file is in."""
+    return [file_key(str(parent)) for parent in PurePosixPath(file).parents if parent.name]
+
+
+def _is_folder(file: str, repo: Path) -> bool:
+    return file.endswith("/") or (repo / file).is_dir()
 
 
 def _check_problems(check: Check | None, repo: Path) -> list[str]:

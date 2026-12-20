@@ -173,6 +173,27 @@ def test_a_new_file_in_a_new_folder_is_fine(tmp_path: Path) -> None:
     assert validate(graph(task("a", files=[".github/workflows/new.yml"])), tmp_path) == []
 
 
+@pytest.mark.parametrize("folder", ["tests/", "tests", "new/", "Tests"])
+def test_a_folder_is_not_a_file(folder: str, tmp_path: Path) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "Tests").mkdir(exist_ok=True)
+
+    assert "it's a folder" in only_error(graph(task("a", files=[folder])), tmp_path)
+
+
+def test_a_file_cannot_also_be_the_folder_of_another_jobs_file(tmp_path: Path) -> None:
+    mixed = graph(task("a", files=["api"]), task("b", files=["API/signup.py"]))
+
+    assert only_error(mixed, tmp_path).startswith("Task 'a' has a bad path 'api': it's a folder")
+
+
+@pytest.mark.parametrize("id_", ["", "../x", "a b", "x" * 41])
+def test_ids_must_be_safe_in_file_names(id_: str, tmp_path: Path) -> None:
+    bad = graph(task(id_, files=["a.py"]))
+
+    assert "needs an id with only letters" in only_error(bad, tmp_path)
+
+
 def test_unknown_specialist(tmp_path: Path) -> None:
     error = only_error(graph(task("a", specialist="wizard")), tmp_path)
 
@@ -220,6 +241,16 @@ def test_a_check_cannot_use_tests_a_later_job_writes(tmp_path: Path) -> None:
     assert error.startswith("Task 'code' is checked with 'tests/test_x.py'")
 
 
+def test_late_tests_are_reported_together_with_other_errors(tmp_path: Path) -> None:
+    bad = graph(task("a", files=["../x"], check=pytest_check("tests/test_x.py")))
+
+    errors = validate(bad, tmp_path)
+
+    assert len(errors) == 2
+    assert "'..' isn't allowed" in errors[0]
+    assert "is checked with" in errors[1]
+
+
 def test_tests_from_this_job_an_earlier_job_or_the_repo_are_fine(tmp_path: Path) -> None:
     (tmp_path / "old").mkdir()
     (tmp_path / "old" / "test_old.py").touch()
@@ -242,3 +273,7 @@ def test_tests_from_this_job_an_earlier_job_or_the_repo_are_fine(tmp_path: Path)
 )
 def test_spellings_of_one_file_share_a_lock(spelling: str) -> None:
     assert file_key(task("x", files=[spelling]).files[0]) == file_key("api/a.py")
+
+
+def test_both_ways_to_store_an_accent_share_a_lock() -> None:
+    assert file_key("caf\u00e9.py") == file_key("cafe\u0301.py")

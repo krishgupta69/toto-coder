@@ -22,7 +22,8 @@ names of functions, classes and routes that other jobs rely on.
 - `files` lists every file the job creates or edits, as paths from the top of the repo.
 - `depends_on` lists the ids of jobs that must finish first. Only add one when a job needs the \
 other job's result, because jobs that don't depend on each other run at the same time.
-- A job that writes tests depends on the job that writes the code they test.
+- A job that writes tests depends on the job that writes the code they test. Tests for something \
+new go in a new file named after it.
 - `check` is how we know the job worked. Use {"type": "pytest", "path": "<test file>"} for a job \
 whose tests exist by then, {"type": "command", "run": "<command>"} for another command, or \
 {"type": "lint"} when there is nothing to run yet.

@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 import pytest
 
 from toto.graph import LintCheck, Task, TaskGraph, file_key
-from toto.scheduler import Event, Outcome, Scheduler
+from toto.scheduler import Event, JobFailed, Outcome, Scheduler
 
 
 def task(id_: str, *depends_on: str, files: list[str] | None = None) -> Task:
@@ -39,7 +39,7 @@ class Recorder:
         await asyncio.sleep(0)
         self._running.remove(task.id)
         if task.id in self._failing:
-            raise RuntimeError(f"{task.id} broke")
+            raise JobFailed(f"{task.id} broke")
 
     def on_event(self, event: Event) -> None:
         self.log.append(f"{event.kind} {event.task.id}")
@@ -154,6 +154,20 @@ async def test_a_job_that_cancels_itself_counts_as_failed() -> None:
     assert await run_with(job, task("a"), task("b")) == {"a": "failed", "b": "finished"}
 
 
+async def test_a_bug_in_a_job_is_logged_but_a_normal_failure_is_not(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def job(task: Task) -> None:
+        raise JobFailed("tests fail") if task.id == "a" else TypeError("a bug")
+
+    outcomes = await run_with(job, task("a"), task("b"))
+
+    assert outcomes == {"a": "failed", "b": "failed"}
+    (record,) = caplog.records
+    assert "Job b" in record.message
+    assert record.exc_info is not None
+
+
 async def test_cancelling_the_run_stops_its_jobs() -> None:
     stopped = []
 
@@ -244,7 +258,7 @@ async def test_random_graphs_keep_every_promise(seed: int) -> None:
         locked.difference_update(files)
         ended[task.id] = task.id not in failing
         if task.id in failing:
-            raise RuntimeError("planned failure")
+            raise JobFailed("planned failure")
 
     reasons: dict[str, str] = {}
 
