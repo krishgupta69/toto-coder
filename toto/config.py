@@ -7,8 +7,9 @@ Values come from, in order: `TOTO_*` environment variables, the first `toto.toml
 import os
 import sys
 from pathlib import Path
+from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -47,6 +48,42 @@ def find_config_file() -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
+class ModelSettings(BaseModel):
+    """Settings every model has."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context: int = Field(default=8192, ge=1024)
+    thinking: bool = False
+
+
+class OllamaModel(ModelSettings):
+    """A model that Ollama downloads, stores and runs."""
+
+    backend: Literal["ollama"]
+    model: str = Field(min_length=1)
+
+    @field_validator("model")
+    @classmethod
+    def _must_run_locally(cls, value: str) -> str:
+        if value.rpartition(":")[2].endswith("cloud"):
+            raise ValueError("this model runs on Ollama's servers, and TOTO only uses local models")
+        return value
+
+
+class GgufModel(ModelSettings):
+    """A model file TOTO downloads from Hugging Face, for llama-server."""
+
+    backend: Literal["gguf"]
+    repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
+    file: str = Field(pattern=r"\.gguf$")
+    revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+ModelEntry = Annotated[OllamaModel | GgufModel, Field(discriminator="backend")]
+
+
 class TotoConfig(BaseSettings):
     """Every setting TOTO understands. Unknown keys are rejected so typos don't go unnoticed."""
 
@@ -55,6 +92,7 @@ class TotoConfig(BaseSettings):
     base_url: str = "http://127.0.0.1:11434"
     cache_dir: Path = Field(default_factory=default_cache_dir)
     cache_max_gb: float = Field(default=20, gt=0)
+    models: dict[str, ModelEntry] = {}
 
     @field_validator("cache_dir")
     @classmethod

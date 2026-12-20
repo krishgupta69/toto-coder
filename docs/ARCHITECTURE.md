@@ -112,10 +112,16 @@ upload                         base model: pinned upstream repo     llama-server
 - **Offline after the first pull.** With everything cached, TOTO runs with `HF_HUB_OFFLINE=1`.
 - **Safe formats only.** GGUF and safetensors. Never load pickle (`.bin`, `.pt`) weights.
 
-Example registry entry:
+Example registry entries. `backend = "ollama"` models are pulled, stored and run by Ollama; `backend = "gguf"` files go into TOTO's own cache for `llama-server`:
 
 ```toml
+[models.planner]
+backend = "ollama"
+model = "<name>:<tag>"
+context = 8192
+
 [models.base]
+backend = "gguf"
 repo = "<publisher>/<3B-coder-model>-GGUF"   # upstream, not re-uploaded
 file = "<model>-Q4_K_M.gguf"
 revision = "<commit hash>"

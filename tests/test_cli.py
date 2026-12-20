@@ -6,8 +6,9 @@ import pytest
 from typer.testing import CliRunner
 
 from toto import hardware
-from toto.cli import PLANNED_COMMANDS, app
+from toto.cli import PLANNED_COMMANDS, app, format_size
 from toto.hardware import Gpu, HardwareReport
+from toto.models.manager import ModelInfo, ModelManager, ModelManagerError
 
 runner = CliRunner()
 
@@ -65,3 +66,77 @@ def test_planned_commands_say_when_they_arrive(name: str) -> None:
 
     assert result.exit_code == 0
     assert PLANNED_COMMANDS[name][0] in result.output
+
+
+MODELS_TOML = """
+[models.planner]
+backend = "ollama"
+model = "tiny:7b"
+[models.worker]
+backend = "ollama"
+model = "tiny:7b"
+"""
+
+
+def test_models_list_counts_a_shared_model_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    Path("toto.toml").write_text(MODELS_TOML, encoding="utf-8")
+    models = [
+        ModelInfo(name=name, backend="ollama", source="tiny:7b", size_bytes=4_500_000_000)
+        for name in ("planner", "worker")
+    ]
+    monkeypatch.setattr(ModelManager, "list_models", lambda self: models)
+    monkeypatch.setattr(ModelManager, "cache_size_bytes", lambda self: 0)
+
+    result = runner.invoke(app, ["models", "list"])
+
+    assert result.exit_code == 0
+    assert result.output.count("4.5 GB") == 3  # one per row, and once in the total
+    assert "Total disk used: 4.5 GB" in result.output
+
+
+def test_small_files_are_shown_in_megabytes() -> None:
+    assert format_size(38_000_000) == "38 MB"
+    assert format_size(6_550_000_000) == "6.5 GB"
+
+
+def test_models_list_without_models_points_to_the_example() -> None:
+    assert "toto.example.toml" in runner.invoke(app, ["models", "list"]).output
+
+
+def test_models_pull_without_names_pulls_everything(monkeypatch: pytest.MonkeyPatch) -> None:
+    Path("toto.toml").write_text(MODELS_TOML, encoding="utf-8")
+    pulled: list[str] = []
+
+    def fake_pull(self: ModelManager, name: str, on_progress: object) -> list[str]:
+        pulled.append(name)
+        return []
+
+    monkeypatch.setattr(ModelManager, "pull", fake_pull)
+
+    result = runner.invoke(app, ["models", "pull"])
+
+    assert pulled == ["planner", "worker"]
+    assert "worker is ready" in result.output
+
+
+def test_models_prune_deletes_ollama_models_only_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    deleted: list[list[str]] = []
+    monkeypatch.setattr(ModelManager, "delete", lambda self, names: deleted.append(names) or 0)
+    monkeypatch.setattr(ModelManager, "prune_cache", lambda self: [])
+
+    assert "Nothing to delete" in runner.invoke(app, ["models", "prune"]).output
+    assert deleted == []
+    runner.invoke(app, ["models", "prune", "worker"])
+    assert deleted == [["worker"]]
+
+
+def test_model_problems_are_a_short_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(self: ModelManager) -> list[str]:
+        raise ModelManagerError("the disk is on fire")
+
+    monkeypatch.setattr(ModelManager, "prune_cache", broken)
+
+    result = runner.invoke(app, ["models", "prune"])
+
+    assert result.exit_code == 1
+    assert "Error: the disk is on fire" in result.stderr

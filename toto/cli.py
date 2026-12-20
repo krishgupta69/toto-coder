@@ -1,13 +1,16 @@
 """The `toto` command."""
 
 import logging
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 import typer
 
 from toto import hardware
 from toto.config import ConfigError, TotoConfig, load_config
+from toto.models.manager import BYTES_PER_GB, ModelInfo, ModelManager, ModelManagerError
 
 app = typer.Typer(
     help="TOTO Coder: small local AI models that write code together on the devices you own.",
@@ -15,9 +18,11 @@ app = typer.Typer(
     add_completion=False,
 )
 
+models_app = typer.Typer(help="List, download and delete local models.", no_args_is_help=True)
+app.add_typer(models_app, name="models")
+
 # Commands that don't work yet: name -> (when it arrives, what it will do).
 PLANNED_COMMANDS = {
-    "models": ("later on Day 1", "List, download and delete local models."),
     "run": ("on Day 3", "Build a coding request with the swarm."),
     "bench": ("on Day 4", "Compare the swarm with one model working alone."),
     "serve": ("on Day 5", "Let other devices on your Wi-Fi join this one."),
@@ -30,6 +35,8 @@ PLANNED_COMMANDS = {
 def main() -> None:
     """Set up logging for every command."""
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+    # This library prints its own messages, so passing them on would show them twice.
+    logging.getLogger("huggingface_hub").propagate = False
 
 
 @app.command()
@@ -41,6 +48,108 @@ def scan(
     """Show this device's hardware and the role and model size that suit it."""
     report = hardware.scan(_load_config().cache_dir)
     typer.echo(report.model_dump_json(indent=2) if json_output else format_report(report))
+
+
+@models_app.command("list")
+def models_list() -> None:
+    """Show the models in toto.toml, their size and the disk space they use."""
+    config = _load_config()
+    if not config.models:
+        typer.echo("No models in toto.toml yet. See toto.example.toml for how to add one.")
+        return
+    with _friendly_errors():
+        manager = ModelManager(config)
+        typer.echo(format_models(manager.list_models()))
+        cached = format_size(manager.cache_size_bytes())
+        typer.echo(f"Download cache: {cached} of {config.cache_max_gb:g} GB used")
+
+
+@models_app.command("pull")
+def models_pull(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Names from toto.toml. Leave out for all of them.")
+    ] = None,
+) -> None:
+    """Download models."""
+    config = _load_config()
+    with _friendly_errors():
+        manager = ModelManager(config)
+        for name in names or list(config.models):
+            removed = manager.pull(name, _progress_printer(name))
+            if sys.stderr.isatty():
+                typer.echo(err=True)  # end the updating progress line
+            for file in removed:
+                typer.echo(f"Deleted {file} to stay under cache_max_gb")
+            typer.echo(f"{name} is ready")
+
+
+@models_app.command("prune")
+def models_prune(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="Names from toto.toml to delete from this device.")
+    ] = None,
+) -> None:
+    """Delete the named models, or with no names, downloaded files that are no longer needed.
+
+    Without names, only TOTO's own download cache is cleaned. Ollama models are deleted only when
+    you name them, and models that aren't in toto.toml are never touched.
+    """
+    with _friendly_errors():
+        manager = ModelManager(_load_config())
+        if names:
+            freed = manager.delete(names)
+            typer.echo(f"Deleted {', '.join(names)} and freed {format_size(freed)}")
+        else:
+            removed = manager.prune_cache()
+            typer.echo(f"Deleted {', '.join(removed)}" if removed else "Nothing to delete")
+
+
+def format_models(models: list[ModelInfo]) -> str:
+    """Lay the models out as a table with the total disk space. Shared models count once."""
+    rows = [("NAME", "BACKEND", "MODEL", "SIZE")]
+    for model in models:
+        size = "not downloaded" if model.size_bytes is None else format_size(model.size_bytes)
+        rows.append((model.name, model.backend, model.source, size))
+    widths = [max(len(row[column]) for row in rows) for column in range(3)]
+    lines = [
+        "  ".join([*(cell.ljust(width) for cell, width in zip(row, widths, strict=False)), row[3]])
+        for row in rows
+    ]
+    unique = {(model.backend, model.source): model.size_bytes or 0 for model in models}
+    return "\n".join([*lines, "", f"Total disk used: {format_size(sum(unique.values()))}"])
+
+
+def format_size(size_bytes: int) -> str:
+    """Megabytes for small files like adapters, gigabytes for the rest."""
+    if size_bytes < BYTES_PER_GB:
+        return f"{size_bytes / 1000**2:.0f} MB"
+    return f"{size_bytes / BYTES_PER_GB:.1f} GB"
+
+
+def _progress_printer(name: str) -> Callable[[str, float | None], None]:
+    """Show progress on one updating line, or one line per step when output isn't a terminal."""
+    last_status = ""
+
+    def show(status: str, done: float | None) -> None:
+        nonlocal last_status
+        if sys.stderr.isatty():
+            percent = "" if done is None else f" {done:.0%}"
+            typer.echo(f"\r{name}: {status}{percent}".ljust(79), nl=False, err=True)
+        elif status != last_status:
+            typer.echo(f"{name}: {status}", err=True)
+        last_status = status
+
+    return show
+
+
+@contextmanager
+def _friendly_errors() -> Iterator[None]:
+    """Turn expected problems into one line and exit code 1 instead of a traceback."""
+    try:
+        yield
+    except ModelManagerError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
 
 
 def format_report(report: hardware.HardwareReport) -> str:

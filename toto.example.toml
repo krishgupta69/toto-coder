@@ -1,4 +1,5 @@
-# TOTO Coder settings. Every value below is the default, so you only need the lines you change.
+# TOTO Coder settings. Apart from the models at the end, every value below is the default, so you
+# only need the lines you change.
 #
 # Copy this file to one of these places. The first one found is used; they are not merged.
 #   1. ./toto.toml              the folder you run `toto` from
@@ -22,3 +23,32 @@ base_url = "http://127.0.0.1:11434"
 
 # The most disk space that folder may use, in GB.
 cache_max_gb = 20
+
+# Models, one table per role. Download them with `toto models pull`.
+# These two were the best we tested on an 8 GB RTX 4060 laptop. See docs/MODELS.md.
+#
+#   backend = "ollama"   Ollama downloads, stores and runs the model.
+#     model = "name:tag"   From https://ollama.com/library. Cloud models are refused.
+#
+#   backend = "gguf"     TOTO downloads the file from Hugging Face, and you run llama-server.
+#     repo = "owner/name"
+#     file = "model-Q4_K_M.gguf"
+#     revision = "..."     Full commit hash, so the file can't change later.
+#     sha256 = "..."       Checked after the download. A file that doesn't match is deleted.
+#
+# Both kinds also take:
+#   context = 8192       Most tokens for the prompt and the answer together. More needs more memory.
+#                        llama-server ignores this; start it with --ctx-size instead.
+#   thinking = false     Let the model reason before it answers. Slower, and uses more tokens.
+
+# Splits a request into jobs. Use the biggest model that fits on your GPU.
+[models.planner]
+backend = "ollama"
+model = "qwen2.5-coder:7b"
+context = 16384
+
+# Writes the code for one job at a time.
+[models.worker]
+backend = "ollama"
+model = "granite4.2:3b"
+context = 16384

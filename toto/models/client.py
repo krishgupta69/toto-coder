@@ -73,9 +73,9 @@ class OpenAICompatClient:
     """Talks to llama-server or Ollama.
 
     Requests go to `/v1/chat/completions`, except when `context` is set. Only Ollama needs that:
-    its `/v1` endpoint can't set a context size, uses 4096 tokens on most GPUs and silently drops
-    the start of longer prompts. Its native `/api/chat` endpoint can set the size and can be told
-    to fail instead.
+    its `/v1` endpoint can't set a context size, uses 4096 tokens on most GPUs, and with some
+    models silently drops most of a longer prompt. Its native `/api/chat` endpoint can set the
+    size and can be told to fail instead.
     """
 
     def __init__(

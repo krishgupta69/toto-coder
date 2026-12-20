@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from toto.config import ConfigError, TotoConfig, default_cache_dir, load_config
+from toto.config import (
+    ConfigError,
+    GgufModel,
+    OllamaModel,
+    TotoConfig,
+    default_cache_dir,
+    load_config,
+)
 
 EXAMPLE = Path(__file__).parent.parent / "toto.example.toml"
 
@@ -78,14 +85,66 @@ def test_bad_config_names_the_file_and_the_problem(text: str, expected: str) -> 
     assert str(path) in str(caught.value)
 
 
+GGUF = """
+[models.base]
+backend = "gguf"
+repo = "someone/tiny-GGUF"
+file = "tiny-Q4_K_M.gguf"
+revision = "{revision}"
+sha256 = "{sha256}"
+"""
+
+
+def test_models_are_read_from_their_tables() -> None:
+    ollama = '[models.planner]\nbackend = "ollama"\nmodel = "tiny:7b"\ncontext = 4096\n'
+    write_config(Path.cwd(), ollama + GGUF.format(revision="a" * 40, sha256="b" * 64))
+
+    models = load_config().models
+
+    assert models == {
+        "planner": OllamaModel(backend="ollama", model="tiny:7b", context=4096),
+        "base": GgufModel(
+            backend="gguf",
+            repo="someone/tiny-GGUF",
+            file="tiny-Q4_K_M.gguf",
+            revision="a" * 40,
+            sha256="b" * 64,
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (GGUF.format(revision="main", sha256="b" * 64), "revision"),
+        (GGUF.format(revision="a" * 40, sha256="oops"), "sha256"),
+        (GGUF.format(revision="a" * 40, sha256="b" * 64).replace(".gguf", ".bin"), "file"),
+        ('[models.x]\nmodel = "tiny"', "backend"),
+        ('[models.x]\nbackend = "ollama"\nmodel = "big:480b-cloud"', "Ollama's servers"),
+        ('[models.x]\nbackend = "ollama"\nmodel = "big:cloud"', "Ollama's servers"),
+    ],
+    ids=["branch name", "bad hash", "unsafe format", "no backend", "cloud size", "cloud tag"],
+)
+def test_bad_models_are_refused(text: str, expected: str) -> None:
+    write_config(Path.cwd(), text)
+
+    with pytest.raises(ConfigError, match=expected):
+        load_config()
+
+
 def test_example_file_is_valid_and_matches_the_defaults() -> None:
     defaults = TotoConfig()
     shutil.copy(EXAMPLE, "toto.toml")
 
-    assert load_config() == defaults
+    example = load_config()
+
+    assert set(example.models) == {"planner", "worker"}
+    assert example.model_copy(update={"models": {}}) == defaults
 
 
 def test_example_file_mentions_every_setting() -> None:
     text = EXAMPLE.read_text(encoding="utf-8")
 
-    assert [name for name in TotoConfig.model_fields if f"{name} = " not in text] == []
+    settings = [name for name in TotoConfig.model_fields if name != "models"]
+    settings += [*OllamaModel.model_fields, *GgufModel.model_fields]
+    assert [name for name in settings if f"{name} = " not in text] == []
