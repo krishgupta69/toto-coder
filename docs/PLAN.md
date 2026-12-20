@@ -26,6 +26,7 @@ Seven days, one goal per day. A day is done only when its "Done when" checks pas
 - [ ] `toto scan`: OS, CPU cores, RAM, GPU (NVIDIA via `nvidia-smi`, Apple Silicon unified memory, else none), free disk, and the recommended role (planner, specialist or test runner) from the tier table in ARCHITECTURE.md
 - [ ] `ModelClient` (OpenAI-compatible chat, optional JSON schema) + `FakeModelClient` for tests
 - [ ] Model manager: registry in `toto.toml`, `toto models list | pull | prune`, download with `huggingface_hub`, pinned revision + sha256 check, `cache_max_gb` with least-recently-used deletion, offline once cached
+- [ ] Never store the same model twice: when the backend is Ollama, the model manager pulls through Ollama and reuses its store instead of keeping a second GGUF copy. `toto models list` shows total disk used
 - [ ] CI: GitHub Actions running ruff + pytest on Windows, macOS and Linux; pre-commit with ruff and gitleaks (secret scanner)
 
 Done when: `toto scan` prints a readable report, `toto models pull` downloads a small coder model into the cache, and CI is green.
