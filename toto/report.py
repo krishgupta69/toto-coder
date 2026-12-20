@@ -15,6 +15,7 @@ class Attempt(BaseModel):
     tokens_in: int = 0
     tokens_out: int = 0
     seconds: float = 0.0
+    device: str = "this computer"
 
 
 class JobReport(BaseModel):
@@ -98,6 +99,12 @@ def _job_table(jobs: list[JobReport]) -> str:
     return "\n".join(rows)
 
 
+def _written_by(job: JobReport) -> str:
+    """Which device wrote the change that landed: worth knowing when you read the branch."""
+    landed = [attempt for attempt in job.attempts if attempt.problem is None]
+    return landed[-1].device if landed else ""
+
+
 def _job_details(job: JobReport) -> str:
     check = job.task.check
     if isinstance(check, PytestCheck):
@@ -119,6 +126,8 @@ def _job_details(job: JobReport) -> str:
             lines.append(f"Try {number} didn't work:\n\n{_code(attempt.problem)}")
         else:
             lines.append(f"Try {number} passed its check.")
+    if any(attempt.device != "this computer" for attempt in job.attempts):
+        lines.append(f"Written by: {_written_by(job) or 'nobody, it never passed'}.")
     return "\n\n".join(lines)
 
 

@@ -166,7 +166,7 @@ async def _run_in_docker(command: list[str], workspace: Path, timeout_s: float) 
         *("sh", "-c", UNPACK_AND_RUN, "sh", *command),
     ]
     with tempfile.TemporaryFile() as archive:
-        await asyncio.to_thread(_pack, workspace, archive)
+        await asyncio.to_thread(pack_project, workspace, archive)
         started = time.perf_counter()
         try:
             process = await asyncio.create_subprocess_exec(
@@ -236,7 +236,7 @@ def _kill_family(pid: int) -> None:
         os.killpg(pid, signal.SIGKILL)
 
 
-def _pack(workspace: Path, archive: IO[bytes]) -> None:
+def pack_project(workspace: Path, archive: IO[bytes], compress: bool = False) -> None:
     """Write the project's normal files to a tar archive. Links and devices are left out."""
     size = 0
 
@@ -254,7 +254,7 @@ def _pack(workspace: Path, archive: IO[bytes]) -> None:
         item.uname = item.gname = ""
         return item
 
-    with tarfile.open(fileobj=archive, mode="w") as tar:
+    with tarfile.open(fileobj=archive, mode="w:gz" if compress else "w") as tar:
         # Not the folder itself: the user in the container may not change the settings of /work.
         for item in sorted(workspace.iterdir()):
             tar.add(item, arcname=item.name, filter=keep)

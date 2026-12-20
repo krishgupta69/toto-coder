@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from toto.config import TotoConfig
 from toto.context import build_repo_context
+from toto.devices import DeviceError, Devices, LocalDevices
 from toto.diffs import DiffError, MergeConflict, Workspace, new_run_id
 from toto.git import GitError
 from toto.graph import LintCheck, Task, TaskGraph, validate
@@ -24,10 +25,10 @@ from toto.models.manager import make_client
 from toto.planner import PlanError, as_one_job, plan
 from toto.prompts import build_messages
 from toto.report import Attempt, JobReport, RunReport, write_report
-from toto.sandbox import CheckResult, SandboxError, ensure_ready, run_check
+from toto.sandbox import CheckResult, SandboxError, ensure_ready
 from toto.scheduler import Event, JobFailed, Scheduler
 from toto.text import clean_text, first_line
-from toto.worker import JobInput, run_job
+from toto.worker import JobInput
 
 logger = logging.getLogger(__name__)
 
@@ -93,23 +94,27 @@ async def run(
     planner: ModelClient | None = None,
     worker: ModelClient | None = None,
     single_job: bool = False,
+    devices: Devices | None = None,
 ) -> RunReport:
     """Do a whole run and write its report. The clients come from the config unless given.
 
     With `single_job`, the plan is done as one job without a review: the baseline for benchmarks.
+    `devices` are where jobs are done: this computer unless given (see `toto.net`). The checks of
+    the finished branch always run here, so a device that lies about a check can't make a run pass.
     """
     ensure_ready(config.sandbox)
     planner = planner or make_client(config, "planner")
     worker = worker or make_client(config, "worker" if "worker" in config.models else "planner")
+    here = LocalDevices(worker, config.sandbox)
     run_id = new_run_id(f"{datetime.now():%Y%m%d-%H%M%S}")
     workspace = Workspace(repo, run_id)
     started = time.perf_counter()
     report = RunReport(id=run_id, request=request, branch=workspace.branch)
     planner_meter = MeteredClient(planner)
     try:
-        await _Run(request, workspace, config, planner_meter, worker, report, on_progress).go(
-            parallel, single_job
-        )
+        await _Run(
+            request, workspace, planner_meter, devices or here, here, report, on_progress
+        ).go(parallel, single_job)
     finally:
         has_work = workspace.head() != workspace.start
         if not has_work:
@@ -131,17 +136,17 @@ class _Run:
         self,
         request: str,
         workspace: Workspace,
-        config: TotoConfig,
         planner: ModelClient,
-        worker: ModelClient,
+        devices: Devices,
+        here: Devices,
         report: RunReport,
         on_progress: Callable[[str], None],
     ) -> None:
         self._request = request
         self._workspace = workspace
-        self._sandbox = config.sandbox
         self._planner = planner
-        self._worker = worker
+        self._devices = devices
+        self._here = here
         self._report = report
         self._on_progress = on_progress
         # Committed files only, which is also what the jobs start from.
@@ -205,7 +210,7 @@ class _Run:
         for attempt in range(1, MAX_RETRIES + 2):
             try:
                 problem, feedback = await self._try_job(task, feedback, report)
-            except (ModelError, SandboxError, GitError, DiffError) as error:
+            except (ModelError, SandboxError, GitError, DiffError, DeviceError) as error:
                 raise JobFailed(str(error)) from error
             if not problem:
                 return
@@ -224,8 +229,8 @@ class _Run:
             task, self._request, files, earlier, feedback, attempt=len(report.attempts) + 1
         )
         started = time.perf_counter()
-        result = await run_job(job, self._context, self._worker)
-        attempt = Attempt(tokens_in=result.tokens_in, tokens_out=result.tokens_out)
+        result, device = await self._devices.write(job, self._context)
+        attempt = Attempt(tokens_in=result.tokens_in, tokens_out=result.tokens_out, device=device)
         report.attempts.append(attempt)
         if result.diff is None:
             attempt.problem = result.error
@@ -254,19 +259,23 @@ class _Run:
         self._changes[task.id] = self._workspace.diff(base, tree)
         return None
 
-    async def _check(self, task: Task, tree: str, report: JobReport | None = None) -> CheckResult:
+    async def _check(
+        self, task: Task, tree: str, report: JobReport | None = None, here: bool = False
+    ) -> CheckResult:
+        """Run a job's check on `tree`: on any test runner, or on this computer if `here`."""
         assert task.check is not None, "validate() refuses jobs without a check"
+        devices = self._here if here else self._devices
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             export = Path(folder) / "project"
             export.mkdir()
             self._workspace.export(tree, export)
-            result = await run_check(task.check, export, task.files, self._sandbox)
+            result = await devices.check(task.check, export, task.files)
             if result.could_not_run:
                 # The planner asked for a program the sandbox doesn't have. That isn't the
                 # worker's fault, so check what we can.
                 if report:
                     report.note = "Its check couldn't run in the sandbox, so it was only linted."
-                result = await run_check(LINT, export, task.files, self._sandbox)
+                result = await devices.check(LINT, export, task.files)
         return result
 
     def _needed_by(self, task: Task) -> list[str]:
@@ -290,7 +299,7 @@ class _Run:
         failing = []
         head = self._workspace.head()
         for task in tasks if len(tasks) > 1 else []:
-            result = await self._check(task, head)
+            result = await self._check(task, head, here=True)
             if not result.passed:
                 failing.append(f"{task.id} ({task.title}): {result.output}")
         return failing

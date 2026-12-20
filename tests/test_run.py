@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from toto import devices as devices_module
 from toto import run as run_module
 from toto.config import TotoConfig
 from toto.graph import Check, LintCheck
@@ -47,7 +48,7 @@ def checks(monkeypatch: pytest.MonkeyPatch) -> list[CheckResult]:
         seen.append(check)
         return results.pop(0) if results else OK
 
-    monkeypatch.setattr(run_module, "run_check", fake_check)
+    monkeypatch.setattr(devices_module, "run_check", fake_check)
     monkeypatch.setattr(run_module, "ensure_ready", lambda mode: None)
     return results
 
@@ -179,7 +180,7 @@ async def test_a_check_the_sandbox_cannot_run_becomes_a_lint_check(
         missing = CheckResult(passed=False, exit_code=127, output="npx: not found", seconds=0)
         return OK if isinstance(check, LintCheck) else missing
 
-    monkeypatch.setattr(run_module, "run_check", fake_check)
+    monkeypatch.setattr(devices_module, "run_check", fake_check)
     command = {"type": "command", "run": "npx something"}
 
     report, _, _ = await do_run(

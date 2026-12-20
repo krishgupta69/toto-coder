@@ -172,7 +172,7 @@ def test_links_are_not_packed(project: Path, tmp_path: Path) -> None:
         pytest.skip("this account can't create links")
 
     with (tmp_path / "archive.tar").open("w+b") as archive:
-        sandbox._pack(project, archive)
+        sandbox.pack_project(project, archive)
         with tarfile.open(fileobj=archive) as tar:
             names = tar.getnames()
 
@@ -184,7 +184,7 @@ def test_a_huge_project_is_refused(project: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(sandbox, "MAX_PROJECT_MB", 0)
 
     with (project / "archive.tar").open("w+b") as archive, pytest.raises(SandboxError, match="big"):
-        sandbox._pack(project / "tests", archive)
+        sandbox.pack_project(project / "tests", archive)
 
 
 # Output and errors
