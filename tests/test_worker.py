@@ -86,7 +86,7 @@ async def test_two_unusable_answers_return_the_reason_and_the_cost() -> None:
     result = await run_job(job(), "context", client)
 
     assert result.diff is None
-    assert "Put the path of each file" in (result.error or "")
+    assert "which file each code block is for" in (result.error or "")
     assert result.tokens_in > 0
     assert len(client.requests) == 2
 
@@ -129,14 +129,36 @@ async def test_a_whole_file_becomes_a_diff(reply: str) -> None:
     assert diff == "--- a/app.py\n+++ b/app.py\n@@ -1,1 +1,1 @@\n-x = 1\n+x = 2\n"
 
 
-async def test_whole_files_for_a_job_with_several() -> None:
-    reply = "`app.py`:\n```python\nx = 2\n```\n\n### new.py\n```python\ny = 3\n```\n"
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "`app.py`:\n```python\nx = 2\n```\n\n### new.py\n```python\ny = 3\n```\n",
+        "```python\n# app.py\nx = 2\n```\n\n```python\n# new.py\ny = 3\n```\n",
+        "```\napp.py\n```python\nx = 2\n```\n\n```\nnew.py\n```python\ny = 3\n```\n",
+        "```python app.py\nx = 2\n```\n```python new.py\ny = 3\n```\n",
+    ],
+    ids=["line before", "comment inside", "block of its own", "after the marks"],
+)
+async def test_whole_files_for_a_job_with_several(reply: str) -> None:
+    diff, error = await ask(job(), reply)
 
-    diff, _ = await ask(job(), reply)
+    assert error is None
+    assert diff == (
+        "--- a/app.py\n+++ b/app.py\n@@ -1,1 +1,1 @@\n-x = 1\n+x = 2\n"
+        "--- /dev/null\n+++ b/new.py\n@@ -0,0 +1,1 @@\n+y = 3\n"
+    )
+
+
+async def test_files_with_similar_names_are_not_mixed_up() -> None:
+    files = {"app.py": "a = 1\n", "web/app.py": "b = 1\n"}
+    task = TASK.model_copy(update={"files": list(files)})
+    reply = "web/app.py\n```\nb = 2\n```\napp.py\n```\na = 2\n```\n"
+
+    diff, _ = await ask(job(task=task, files=files), reply)
 
     assert diff is not None
-    assert "-x = 1\n+x = 2\n" in diff
-    assert "--- /dev/null\n+++ b/new.py\n@@ -0,0 +1,1 @@\n+y = 3\n" in diff
+    assert "+++ b/web/app.py\n@@ -1,1 +1,1 @@\n-b = 1\n+b = 2\n" in diff
+    assert "+++ b/app.py\n@@ -1,1 +1,1 @@\n-a = 1\n+a = 2\n" in diff
 
 
 @pytest.mark.parametrize("around", ["```markdown\n{}\n```", "Here:\n```\n{}\n```\n", "{}"])
@@ -182,3 +204,26 @@ async def test_big_files_are_changed_with_diffs() -> None:
 
     assert "unified diff" in client.requests[0].messages[1]["content"]
     assert "complete new content of app.py" in small_client.requests[0].messages[1]["content"]
+
+
+async def test_the_users_words_are_rules_and_not_background() -> None:
+    client = FakeModelClient([GOOD])
+
+    await run_job(job(), "context", client)
+
+    prompt = client.requests[0].messages[1]["content"]
+    assert "must follow it exactly:\nMake x two" in prompt
+    assert "First list the rules" in prompt
+
+
+async def test_retries_explain_the_problem_first_and_get_more_freedom() -> None:
+    temperatures = []
+    for attempt in (1, 2, 3, 4):
+        client = FakeModelClient([GOOD])
+        await run_job(job(attempt=attempt, feedback="It broke." * (attempt > 1)), "c", client)
+        temperatures.append(client.requests[0].temperature)
+
+    assert temperatures == [0.2, 0.5, 0.8, 0.8]
+    prompt = client.requests[0].messages[1]["content"]
+    assert "First say in one or two sentences what caused the problem" in prompt
+    assert "First list the rules" not in prompt

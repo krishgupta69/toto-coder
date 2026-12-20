@@ -305,3 +305,15 @@ async def test_control_codes_from_the_model_never_reach_the_terminal(
     assert "Do it" in everything
     assert "\x1b" not in everything
     assert "\x07" not in everything
+
+
+@pytest.mark.parametrize(
+    ("output", "line"),
+    [
+        ("F [100%]\nE   assert 1 == 2\nE    + where 1\n1 failed", "assert 1 == 2"),
+        ("Traceback\n\nValueError: no\n", "ValueError: no"),
+        ("", "it printed nothing"),
+    ],
+)
+def test_the_key_line_of_a_failed_check(output: str, line: str) -> None:
+    assert run_module._key_line(output) == line

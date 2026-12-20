@@ -20,7 +20,8 @@ logger = logging.getLogger(__name__)
 
 ATTEMPTS = 2
 MAX_TOKENS = 4096
-TEMPERATURE = 0.2
+# Retries get more freedom, because a model asked the same way tends to repeat its mistake.
+TEMPERATURES = (0.2, 0.5, 0.8)
 MAX_EARLIER_CHARS = 6000
 
 SPECIALIST_RULES = {
@@ -28,12 +29,13 @@ SPECIALIST_RULES = {
     "css": "Write plain CSS for the classes and tags that the page really uses.",
     "js": "Write plain modern JavaScript without libraries.",
     "python": "Write clear Python 3 using only the standard library. Import everything you use.",
-    "tests": "Write pytest tests for what the request asks for. Import the code from the file it "
-    "is in. Only test behaviour the request describes, and work out each expected value carefully.",
+    "tests": "Write pytest tests for what the request asks for, at most 8 short cases. Import the "
+    "code from the file it is in. Only test behaviour the request describes, and work out each "
+    "expected value carefully.",
     "docs": "Write short, plain documentation. Only describe what the code really does.",
 }
 
-DIFF_FORMAT = """Reply with only a unified diff in one ```diff code block.
+DIFF_FORMAT = """Give a unified diff in one ```diff code block.
 
 To change a file that exists, copy a few unchanged lines around each change exactly:
 ```diff
@@ -54,12 +56,22 @@ To create a file, start every line of it with `+`:
 +second line
 ```"""
 
-ONE_FILE_FORMAT = """Reply with only the complete new content of {file} in one code block. Write \
-out the whole file, including the parts that stay the same, and change only what your job needs."""
+ONE_FILE_FORMAT = """Give the complete new content of {file} in one code block. Write out the \
+whole file, including the parts that stay the same, and change only what your job needs."""
 
-MANY_FILES_FORMAT = """Reply with the complete new content of every file you change, each in its \
-own code block with the file's path on the line before it. Write out whole files, including the \
-parts that stay the same, and change only what your job needs."""
+MANY_FILES_FORMAT = """Give the complete new content of every file you change. Write out \
+whole files, including the parts that stay the same, and change only what your job needs. Put each \
+file in its own code block, with its path on the line before the block, like this:
+
+first/file.py
+```python
+(the whole file)
+```
+
+second/file.py
+```python
+(the whole file)
+```"""
 
 # Small models write whole files far more reliably than diffs (see D24), but that costs as many
 # tokens as the file is long, so bigger files are changed with diffs.
@@ -80,6 +92,7 @@ class JobInput:
     files: Mapping[str, str | None]  # the job's files; None means the file doesn't exist yet
     earlier: Sequence[str] = ()  # diffs of the jobs this one depends on
     feedback: str = ""  # what went wrong last time
+    attempt: int = 1
 
 
 class JobResult(BaseModel):
@@ -97,9 +110,10 @@ async def run_job(job: JobInput, context: str, client: ModelClient) -> JobResult
     first_messages = build_messages(context, _prompt(job))
     messages = first_messages
     result = JobResult(diff=None)
+    temperature = TEMPERATURES[min(job.attempt, len(TEMPERATURES)) - 1]
     for _ in range(ATTEMPTS):
         try:
-            reply = await client.chat(messages, max_tokens=MAX_TOKENS, temperature=TEMPERATURE)
+            reply = await client.chat(messages, max_tokens=MAX_TOKENS, temperature=temperature)
         except ModelOutputError as error:
             result.error = str(error)
             messages = build_messages(context, f"{_prompt(job)}\n\n{_retry_note(result.error)}")
@@ -164,14 +178,26 @@ def _read_files(text: str, files: Sequence[str]) -> dict[str, str]:
         return {files[0]: _with_one_newline(content)}
     found = {}
     for label, content in blocks:
-        # The longest match first, so `b/app.py` isn't mistaken for `app.py`.
+        first, _, rest = content.lstrip("\n").partition("\n")
+        # The longest path first, so `b/app.py` isn't mistaken for `app.py`.
         for file in sorted(files, key=len, reverse=True):
+            if _names_only(first, file):
+                found[file] = _with_one_newline(rest)
+                break
             if file in label.replace("\\", "/"):
                 found[file] = _with_one_newline(content)
                 break
     if not found:
-        raise DiffError(f"Put the path of each file before its code block: {', '.join(files)}.")
+        raise DiffError(
+            f"It isn't clear which file each code block is for. Put the path on the line before "
+            f"the block: {', '.join(files)}."
+        )
     return found
+
+
+def _names_only(line: str, file: str) -> bool:
+    """Whether a line is just the file's path, as it is or in a comment: `# app.py`."""
+    return line.strip().strip("#/*<!->` :").replace("\\", "/") == file.strip("/")
 
 
 def _with_one_newline(content: str) -> str:
@@ -194,6 +220,9 @@ def _code_blocks(text: str) -> list[tuple[str, str]]:
         if not marks and stripped.startswith("```"):
             marks = "`" * (len(stripped) - len(stripped.lstrip("`")))
             label, content = f"{label} {stripped.lstrip('`')}", []
+        elif marks and stripped.startswith(marks) and stripped != marks and len(content) == 1:
+            # The path was in a block of its own that runs straight into the real one.
+            label, content = content[0], []
         elif marks and stripped == marks:
             blocks.append((label, "\n".join(content)))
             label, marks = "", ""
@@ -208,8 +237,8 @@ def _code_blocks(text: str) -> list[tuple[str, str]]:
 
 def _prompt(job: JobInput) -> str:
     task = job.task
+    writes_code = task.specialist in ("python", "js", "tests")
     parts = [
-        f"The whole request, for background: {job.request}",
         f"Your job ({task.specialist}): {task.title}",
         SPECIALIST_RULES.get(task.specialist, ""),
         SPECIALIST_RULES["tests"] if _also_writes_tests(task) else "",
@@ -224,9 +253,19 @@ def _prompt(job: JobInput) -> str:
             parts.append(f"{file} doesn't exist yet.")
         else:
             parts.append(f"{file} now:\n{_fence(text)}")
-    parts.append(_answer_format(job))
+    parts.append(
+        f"What the user asked for, word for word. Your part must follow it exactly:\n{job.request}"
+    )
     if job.feedback:
         parts.append(f"You tried this job before and it didn't work.\n{job.feedback}")
+        if writes_code:
+            parts.append("First say in one or two sentences what caused the problem.")
+    elif writes_code:
+        parts.append(
+            "First list the rules your code has to follow, one short line each, with how you will "
+            "do it."
+        )
+    parts.append(_answer_format(job))
     return "\n\n".join(part for part in parts if part)
 
 

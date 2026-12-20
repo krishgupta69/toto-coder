@@ -211,7 +211,9 @@ class _Run:
         base = self._workspace.head()
         files = {file: self._workspace.read(base, file) for file in task.files}
         earlier = [self._changes[id_] for id_ in self._needed_by(task) if id_ in self._changes]
-        job = JobInput(task, self._request, files, earlier, feedback)
+        job = JobInput(
+            task, self._request, files, earlier, feedback, attempt=len(report.attempts) + 1
+        )
         started = time.perf_counter()
         result = await run_job(job, self._context, self._worker)
         attempt = Attempt(tokens_in=result.tokens_in, tokens_out=result.tokens_out)
@@ -235,7 +237,7 @@ class _Run:
             return str(error)
         result = await self._check(task, tree, report)
         if not result.passed:
-            return f"The check failed (exit code {result.exit_code}):\n{result.output}"
+            return f"The check failed: {_key_line(result.output)}\n{result.output}"
         try:
             self._workspace.land(tree, base, f"{task.id}: {first_line(task.title)}")
         except MergeConflict as error:
@@ -345,3 +347,10 @@ class _Run:
         self._report.review = review.summary
         self._report.approved = review.approve
         return review
+
+
+def _key_line(output: str) -> str:
+    """The line that says most about a failure: pytest's first error, or else the last line."""
+    lines = [line.strip() for line in output.split("\n") if line.strip()]
+    errors = [line.removeprefix("E ").strip() for line in lines if line.startswith("E ")]
+    return next(iter(errors or lines[-1:]), "it printed nothing")
