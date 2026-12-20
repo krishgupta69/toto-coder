@@ -1,17 +1,23 @@
 """The `toto` command."""
 
+import asyncio
 import io
 import logging
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from toto import hardware, sandbox
 from toto.config import ConfigError, TotoConfig, load_config
+from toto.context import ContextError
+from toto.git import GitError
 from toto.models.manager import BYTES_PER_GB, ModelInfo, ModelManager, ModelManagerError
+from toto.run import run
+from toto.sandbox import SandboxError
 
 app = typer.Typer(
     help="TOTO Coder: small local AI models that write code together on the devices you own.",
@@ -26,7 +32,6 @@ app.add_typer(sandbox_app, name="sandbox")
 
 # Commands that don't work yet: name -> (when it arrives, what it will do).
 PLANNED_COMMANDS = {
-    "run": ("on Day 3", "Build a coding request with the swarm."),
     "bench": ("on Day 4", "Compare the swarm with one model working alone."),
     "serve": ("on Day 5", "Let other devices on your Wi-Fi join this one."),
     "worker": ("on Day 5", "Join a coordinator and take jobs from it."),
@@ -55,6 +60,31 @@ def scan(
     """Show this device's hardware and the role and model size that suit it."""
     report = hardware.scan(_load_config().cache_dir)
     typer.echo(report.model_dump_json(indent=2) if json_output else format_report(report))
+
+
+@app.command("run")
+def run_request(
+    request: Annotated[str, typer.Argument(help="What to build, in your own words.")],
+    repo: Annotated[
+        Path, typer.Option(help="The project to work on. Must be a git repo.")
+    ] = Path(),
+    parallel: Annotated[int, typer.Option(min=1, help="Most jobs to do at the same time.")] = 2,
+) -> None:
+    """Build a coding request. The result is a new branch; your own files aren't touched."""
+    config = _load_config()
+    try:
+        report = asyncio.run(run(request, repo, config, parallel=parallel, on_progress=typer.echo))
+    except (ContextError, GitError, ModelManagerError, SandboxError) as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"\n{'Done' if report.passed else 'Failed'} in {report.seconds:.0f} s")
+    if report.problem:
+        typer.echo(report.problem)
+    if report.branch:
+        typer.echo(f"Branch: {report.branch}")
+    typer.echo(f"Report: {report.path}")
+    if not report.passed:
+        raise typer.Exit(code=1)
 
 
 @models_app.command("list")

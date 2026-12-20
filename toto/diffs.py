@@ -141,9 +141,11 @@ class Workspace:
         (self.data_dir / ".gitignore").write_text("*\n", encoding="utf-8")
         git(self._repo, "worktree", "add", "-b", self.branch, str(self.path), self.start)
 
-    def close(self) -> None:
-        """Remove the worktree and keep the branch, so that it can be checked out normally."""
+    def close(self, keep_branch: bool = True) -> None:
+        """Remove the worktree, so that the branch can be checked out normally."""
         git(self._repo, "worktree", "remove", "--force", str(self.path))
+        if not keep_branch:
+            git(self._repo, "branch", "--delete", "--force", self.branch)
 
     def head(self) -> str:
         """The commit that has every job finished so far."""
