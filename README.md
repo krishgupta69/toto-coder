@@ -41,7 +41,8 @@ It's a static site, so any static host works: Netlify, Vercel, GitHub Pages, or 
 
 ## Building it
 
-- `START_HERE.md`: **start here.** One-time setup, daily prompts, adding devices, troubleshooting
+- `START_HERE.md`: **start here.** One-time setup, daily routine, adding devices, troubleshooting
+- `docs/PROMPTS.md`: the exact prompt to paste into Claude Code for each step
 - `CLAUDE.md`: rules and stack for the coding agent working on this repo
 - `docs/PLAN.md`: the one-week build plan, day by day
 - `docs/ARCHITECTURE.md`: how the coordinator, workers and sandbox fit together
