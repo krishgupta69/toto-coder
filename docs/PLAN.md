@@ -43,13 +43,13 @@ Done when: unit tests (with `FakeModelClient`) cover valid and broken graphs, de
 
 ## Day 3: One-laptop swarm works end to end
 
-- [ ] Worker prompt: job + only the files it needs -> unified diff; an invalid diff gets one retry
-- [ ] Apply diffs on branch `toto/run-<id>` with `git apply --3way`; on conflict, re-queue the job with the conflict attached
-- [ ] Sandbox: run each job's check in Docker (`--network none`, CPU and memory limits) or, on your own machine only, a temp-dir subprocess with a timeout and a warning
-- [ ] Failed check -> job goes back with the error, max 2 retries
-- [ ] Planner reviews the final diff; report at `.toto/runs/<id>/report.md` (jobs, retries, timings, tokens)
+- [x] Worker prompt: job + only the files it needs -> unified diff; an invalid diff gets one retry
+- [x] Apply diffs on branch `toto/run-<id>` with `git apply --3way`; on conflict, re-queue the job with the conflict attached
+- [x] Sandbox: run each job's check in Docker (`--network none`, CPU and memory limits) or, on your own machine only, a temp-dir subprocess with a timeout and a warning
+- [x] Failed check -> job goes back with the error, max 2 retries
+- [x] Planner reviews the final diff; report at `.toto/runs/<id>/report.md` (jobs, retries, timings, tokens)
 - [ ] `toto run "<request>" --repo <path>`
-- [ ] 3 starter tasks in `benchmarks/tasks/`
+- [x] 3 starter tasks in `benchmarks/tasks/`
 
 Done when: with a 3B coder model on CPU, `toto run` finishes the 3 starter tasks with their tests passing. Save a demo clip to `docs/demos/day3.gif`.
 

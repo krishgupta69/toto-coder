@@ -15,3 +15,10 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - A planner that turns a request into a checked job graph, with one retry when the plan has mistakes.
 - A scheduler that runs jobs in the right order and in parallel, and never lets two jobs edit the same file.
 - A short, repeatable description of a repo that fits a token budget and starts every prompt.
+- `toto run "<request>"` plans a request, does the jobs, checks and reviews them, and leaves the result on a new branch with a report. Your own files and branch aren't touched.
+- A Docker sandbox for every check, set up once with `toto sandbox build`.
+- Three starter tasks with hidden tests, run with `benchmarks/try_task.py`.
+
+### Security
+
+- Model-written code never runs outside the sandbox. Git hooks are off during a run, a cloned project can't turn off the sandbox or redirect prompts, and control codes are removed from everything models and checks print.

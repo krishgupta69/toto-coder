@@ -4,6 +4,8 @@ Living log, newest first. A model counts only after it ran on our own eval set. 
 
 | Date | Model (exact file) | Size | Device | Role | Pass rate | Tokens/s | Notes |
 |---|---|---|---|---|---|---|---|
+| 2026-12-20 | qwen2.5-coder:7b (Q4_K_M, `dae161e27b0e`) | 4.7 GB | RTX 4060 laptop, 8 GB | worker, whole files | 12/18 | see below | **Now does both roles** (D25). A usable change every time; all 6 misses were the same `slugify` bug with accents. |
+| 2026-12-20 | granite4.2:3b (Q4_K_M, `40577dc168a3`) | 2.2 GB | RTX 4060 laptop, 8 GB | worker, whole files | 6/18 | see below | Good pages, but no correct bug fix or `slugify`. Suggested only for small devices. |
 | 2026-12-20 | qwen2.5-coder:7b (Q4_K_M, `dae161e27b0e`) | 4.7 GB | RTX 4060 laptop, 8 GB | planner | 8/15 | 49 | **Picked as planner.** Every plan right, fits fully on the GPU. Its diffs replaced a line with the same line, so they applied but fixed nothing. |
 | 2026-12-20 | granite4.2:3b (Q4_K_M, `40577dc168a3`) | 2.2 GB | RTX 4060 laptop, 8 GB | worker | 9/15 | 83 | **Picked as worker.** The only model with correct `slugify` code and a correct diff every time. Weak at plans, and rambles on harder functions. |
 | 2026-12-20 | granite4.2:8b (Q4_K_M, `f586c02fdecd`) | 5.3 GB | RTX 4060 laptop, 8 GB | planner | 7/15 | 31 | Every plan right, but rambles in its answers, and 9% ran on the CPU. |
@@ -33,3 +35,15 @@ Living log, newest first. A model counts only after it ran on our own eval set. 
 **What Day 3 should do about it**
 - Refuse diffs that change nothing. They apply cleanly and look like success.
 - Allow `git apply --recount`. Small models often get the fix right and the line counts wrong.
+
+## Second test, as a worker (Day 3)
+
+The Day 1 test asked for diffs. On Day 3 we compared that with asking for whole files (D24), then ran TOTO's real worker code on three jobs, six times each. Nothing the models wrote was run: the bug fix was compared with the known fix, the page was checked for its required parts, and `slugify` was read.
+
+| Job | qwen2.5-coder 7B | granite4.2 3B |
+|---|---|---|
+| Usable change | **18/18** | 17/18 |
+| `slugify()` correct at the first try | 0/6 | 0/6 |
+| Bug fix correct | **6/6** | 0/6 |
+| Signup page correct | **6/6** | **6/6** |
+| Time for all 18 | 72 s | 78 s |

@@ -137,8 +137,9 @@ base = "base"
 
 ## Sandbox
 
-- Preferred: Docker, `--network none`, CPU and memory limits, the job workspace mounted, everything else unreachable.
+- Preferred: Docker with no network, no mounts, no rights, a read-only system, and limits on memory, CPU, processes, disk and time. The project is streamed into memory inside the container. Build the image once with `toto sandbox build`.
 - Fallback (your own devices only): temp directory copy + subprocess with timeout. Print a clear warning.
+- Checks only have Python, its standard library and pytest. If a check needs a program the sandbox doesn't have, the job is linted instead.
 - Lent devices (friend's PC) require Docker. No Docker, no code execution there; that device can still write code.
 
 ## Security on the LAN

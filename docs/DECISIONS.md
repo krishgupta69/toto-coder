@@ -102,6 +102,7 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Considered:** Hugging Face's own cache layout (harder to cap and to see what's in it), deleting old Ollama models automatically (could delete something you use elsewhere).
 
 ### D19. Two models: Qwen2.5-Coder 7B plans, Granite 4.2 3B writes the code
+*Changed on Day 3, see D25: on one computer the 7B now does both.*
 - **Chose:** `qwen2.5-coder:7b` as the planner and `granite4.2:3b` as the worker, both with 16384 tokens of context.
 - **Why:** we ran five models on the same five prompts (see `docs/MODELS.md`). The 7B got every plan right and fits fully on an 8 GB GPU. The 3B was the only model that wrote correct code and working diffs every time, and it was the second fastest.
 - **Surprise:** bigger wasn't better at diffs. The 7B changed a line into the same line, so its diff applied and fixed nothing.
@@ -129,3 +130,36 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Chose:** full paths with function and class names, sorted, and no dates or sizes. Over budget, summaries are dropped before files, starting with tests and the deepest folders.
 - **Why:** the same repo gives exactly the same text, so the model server can reuse its work on it for every job. Full paths are what the planner has to write back, so it never has to join up an indented tree.
 - **Trade-off:** tokens are estimated as four characters each. That's rough, but it needs no tokenizer and works for every model.
+
+### D24. Ask small models for whole files, and work out the diff ourselves
+- **Chose:** for files up to 8000 characters, the worker asks for the complete new file and compares it with the old one. For bigger files it asks for a diff. Either way the worker still returns a unified diff (D5).
+- **Why:** we tried both with Qwen2.5-Coder 7B, four times on each of three jobs. Diffs gave a change we could use 6 times out of 12, whole files 12 out of 12. The bug fix was right 0 out of 4 times as a diff and 4 out of 4 as a whole file. Small models know what to write but lose track of `+`, `-` and line numbers.
+- **Trade-off:** rewriting a file costs as many tokens as the file is long, and a model could change something it shouldn't. Tests and the review are there to catch that, and an answer with "... rest of the code" in it is refused.
+- **Considered:** diffs only, as first planned (too many failed tries), search-and-replace blocks (still needs exact copying).
+
+### D25. On one computer, one model does everything
+- **Chose:** the example config has only `[models.planner]`, and that model also writes the code. A separate `[models.worker]` is for small devices.
+- **Why:** with whole files (D24), the 7B made a usable change 18 times out of 18 and fixed the bug 6 out of 6 times. Granite 4.2 3B managed 17 of 18, but got the fix right 0 out of 6 times. One model also means nothing has to be swapped in and out of an 8 GB GPU.
+- **What we learned:** the Day 1 test asked for diffs, which is the format Granite happened to be good at. How you ask a model matters as much as which model you pick.
+
+### D26. A change is checked before it joins the branch
+- **Chose:** each try is applied to a private copy of git's index, exported, and checked. Only a change that passed is merged into the run's branch, with `git apply --3way`. When all jobs are done, every check runs once more on the result.
+- **Why:** a bad try never gets in the way of other jobs, there is nothing to undo, and the branch only ever holds accepted work. A merge conflict is shown to the model, which tries again from the new state.
+- **Also:** git hooks are switched off for every git command TOTO runs. Many projects run their tests in a hook, and that would be model-written code running outside the sandbox.
+- **Considered:** letting the workers edit one shared folder (tries would see each other's half-finished work).
+
+### D27. The sandbox mounts nothing
+- **Chose:** the project is streamed into memory inside the container. The code runs as a user without rights, on a read-only system, without network, with limits on memory, processes, disk and time.
+- **Why:** with a mounted folder, a runaway check could fill the real disk, and on Windows it is slow. This way the container never sees a file from the computer, and nothing is left over afterwards.
+- **Trade-off:** projects over 400 MB can't be checked, and checks only have Python, its standard library and pytest. Docker shares the computer's kernel, so a kernel bug could still be a way out. A virtual machine per check would be stronger and much slower.
+- **Setup:** `toto sandbox build` makes the image once and needs the internet. Runs never download anything.
+
+### D28. A project can't weaken your settings
+- **Chose:** if `toto.toml` is part of the project (git tracks it), it may not turn off the sandbox or point `base_url` at another computer.
+- **Why:** otherwise cloning a project and running TOTO in it could be enough to run its code on your computer, or to send your code to someone else.
+- **Trade-off:** a team that shares such a setting on purpose has to put it in the user config folder or an environment variable.
+
+### D29. Code and its tests are one job
+- **Chose:** when the planner makes a separate tests job for one code job, TOTO merges the two.
+- **Why:** a tests job may only change the tests. If it finds a bug in the code, nobody can fix it and the run fails. Telling the planner in its prompt didn't work, so the code does it.
+- **Trade-off:** one bigger job instead of two that could be shared out. The model also marks its own homework, which is why the benchmark uses hidden tests.
