@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from toto.diffs import DiffError, MergeConflict, Workspace, parse_diff
+from toto.diffs import DiffError, MergeConflict, Workspace, diff_files, parse_diff
 from toto.git import GitError
 
 APP = "def one():\n    return 1\n\n\ndef two():\n    return 2\n\n\ndef three():\n    return 3\n"
@@ -224,11 +224,46 @@ def test_a_change_that_fits_several_places_needs_a_right_line_number(workspace: 
     assert workspace.read(tree, "same.py") == "x = 1\n\nx = 2\n"
 
 
-def test_a_new_file_needs_only_added_lines(workspace: Workspace) -> None:
-    diff = "--- a/new.py\n+++ b/new.py\n@@ -1 +1 @@\n def f():\n+    return 1\n"
+@pytest.mark.parametrize(
+    "diff",
+    [
+        "--- a/new.py\n+++ b/new.py\n@@ -1 +1 @@\n def f():\n+    return 1\n",
+        "--- /dev/null\n+++ b/new.py\n+def f():\n+    return 1\n",
+        "```diff\n+def f():\n+    return 1\n```",
+    ],
+    ids=["lines marked as unchanged", "no @@ line", "no file name"],
+)
+def test_sloppy_new_files_still_work(workspace: Workspace, diff: str) -> None:
+    tree = build(workspace, diff, "new.py")
 
-    with pytest.raises(DiffError, match=r"new.py doesn't exist yet"):
+    assert workspace.read(tree, "new.py") == "def f():\n    return 1\n"
+
+
+def test_nothing_can_be_removed_from_a_new_file(workspace: Workspace) -> None:
+    diff = "--- a/new.py\n+++ b/new.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+
+    with pytest.raises(DiffError, match="new.py doesn't exist yet"):
         build(workspace, diff, "new.py")
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        APP.replace("return 2", "return 22"),
+        "import os\n\n" + APP + "\n\ndef four():\n    return 4\n",
+        APP.replace("return 1", "return 11").replace("return 3", "return 33"),
+        "x = '\x0c'\n",
+    ],
+    ids=["middle", "both ends", "two places", "everything, with a form feed"],
+)
+def test_a_diff_between_files_gives_the_new_file_back(workspace: Workspace, new: str) -> None:
+    tree = build(workspace, diff_files({"app.py": APP}, {"app.py": new}))
+
+    assert workspace.read(tree, "app.py") == new
+
+
+def test_the_same_files_have_no_diff() -> None:
+    assert diff_files({"app.py": APP}, {"app.py": APP}) == ""
 
 
 def test_a_diff_cannot_make_a_link(workspace: Workspace) -> None:

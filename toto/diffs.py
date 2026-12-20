@@ -9,10 +9,11 @@ steps, and only git ever writes files:
 3. `Workspace.land` merges that tree into the run's branch, once its check has passed.
 """
 
+import difflib
 import os
 import re
 import tempfile
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -59,12 +60,17 @@ def parse_diff(text: str, allowed: Collection[str]) -> list[FilePatch]:
     """Read a unified diff for some of the `allowed` files.
 
     Small models often get line numbers and counts wrong while the change itself is right, so the
-    counts are ignored and the numbers only serve as a hint.
+    counts are ignored and the numbers only serve as a hint. They also leave out the file names or
+    the @@ line. That is fine when it's still clear what they mean.
     """
     patches: dict[str, FilePatch] = {}
     patch: FilePatch | None = None
     hunk: Hunk | None = None
     lines = _diff_lines(text)
+    if len(allowed) == 1 and not any(line.startswith("+++ ") for line in lines):
+        (only_file,) = allowed
+        if any(line.startswith("+") for line in lines):
+            lines = [f"--- a/{only_file}", f"+++ b/{only_file}", *lines]
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -77,6 +83,9 @@ def parse_diff(text: str, allowed: Collection[str]) -> list[FilePatch]:
             patch.deletes_file = deletes
             hunk = None
             index += 2
+            if index < len(lines) and lines[index][:1] in ("+", "-"):
+                hunk = Hunk(start=1)
+                patch.hunks.append(hunk)
             continue
         if patch is not None and (match := HUNK.match(line)):
             hunk = Hunk(start=int(match[1] or 1))
@@ -266,6 +275,27 @@ class Workspace:
         return {}
 
 
+def diff_files(old: Mapping[str, str | None], new: Mapping[str, str]) -> str:
+    """Work out the diff between files. A file that is None in `old` is new."""
+    patches = []
+    for path, text in new.items():
+        a, b = (_split_lines(content or "") for content in (old[path], text))
+        matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+        patch = FilePatch(path)
+        for group in matcher.get_grouped_opcodes(3):
+            hunk = Hunk(start=group[0][1] + 1)
+            for kind, a1, a2, b1, b2 in group:
+                if kind == "equal":
+                    hunk.lines += [f" {line}" for line in a[a1:a2]]
+                else:
+                    hunk.lines += [f"-{line}" for line in a[a1:a2]]
+                    hunk.lines += [f"+{line}" for line in b[b1:b2]]
+            patch.hunks.append(hunk)
+        if patch.hunks:
+            patches.append(patch)
+    return render_diff(patches, {path for path, text in old.items() if text is not None})
+
+
 def new_run_id(now: str) -> str:
     """A readable id that stays unique when two runs start in the same second."""
     return f"{now}-{os.urandom(2).hex()}"
@@ -314,7 +344,7 @@ def _place_hunks(patch: FilePatch, content: str) -> None:
     Spaces at the end of a line don't have to match. The file's own version of every unchanged and
     removed line is put into the hunk, which also takes care of Windows line endings.
     """
-    current = content.removesuffix("\n").split("\n") if content else []
+    current = _split_lines(content)
     keys = [line.rstrip() for line in current]
     ending = "\r" if "\r\n" in content else ""
     for hunk in patch.hunks:
@@ -331,6 +361,11 @@ def _place_hunks(patch: FilePatch, content: str) -> None:
             f"{line}{ending}" if line[0] == "+" else f"{line[0]}{next(real)}" for line in lines
         ]
     patch.hunks.sort(key=lambda hunk: hunk.start)
+
+
+def _split_lines(text: str) -> list[str]:
+    """Split only at line breaks git knows. `splitlines` also splits at form feeds and others."""
+    return text.removesuffix("\n").split("\n") if text else []
 
 
 def _find(old: list[str], keys: list[str], hint: int, file: str) -> int:
@@ -358,6 +393,7 @@ def _new_file_hunk(patch: FilePatch) -> Hunk:
     if patch.deletes_file:
         raise DiffError(f"The diff deletes {patch.path}, which doesn't exist.")
     lines = [line or "+" for hunk in patch.hunks for line in hunk.lines]
-    if any(line[0] != "+" for line in lines):
-        raise DiffError(f"{patch.path} doesn't exist yet, so every line in it must start with `+`.")
-    return Hunk(start=1, lines=lines)
+    if any(line[0] == "-" for line in lines):
+        raise DiffError(f"{patch.path} doesn't exist yet, so there is nothing to remove from it.")
+    # In a new file, "unchanged" lines can only mean new ones.
+    return Hunk(start=1, lines=[f"+{line[1:]}" for line in lines])

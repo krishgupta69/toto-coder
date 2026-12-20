@@ -139,7 +139,7 @@ def test_example_file_is_valid_and_matches_the_defaults() -> None:
 
     example = load_config()
 
-    assert set(example.models) == {"planner", "worker"}
+    assert set(example.models) == {"planner"}
     assert example.model_copy(update={"models": {}}) == defaults
 
 

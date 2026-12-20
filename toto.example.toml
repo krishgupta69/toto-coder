@@ -31,7 +31,7 @@ cache_max_gb = 20
 sandbox = "docker"
 
 # Models, one table per role. Download them with `toto models pull`.
-# These two were the best we tested on an 8 GB RTX 4060 laptop. See docs/MODELS.md.
+# This is the best model we tested on an 8 GB RTX 4060 laptop. See docs/MODELS.md.
 #
 #   backend = "ollama"   Ollama downloads, stores and runs the model.
 #     model = "name:tag"   From https://ollama.com/library. Cloud models are refused.
@@ -47,14 +47,16 @@ sandbox = "docker"
 #                        llama-server ignores this; start it with --ctx-size instead.
 #   thinking = false     Let the model reason before it answers. Slower, and uses more tokens.
 
-# Splits a request into jobs. Use the biggest model that fits on your GPU.
+# Plans and reviews. It also writes the code, unless there is a [models.worker] table too.
+# Use the biggest model that fits on your GPU.
 [models.planner]
 backend = "ollama"
 model = "qwen2.5-coder:7b"
 context = 16384
 
-# Writes the code for one job at a time.
-[models.worker]
-backend = "ollama"
-model = "granite4.2:3b"
-context = 16384
+# A separate model that writes the code. On one computer, leave this out: one model that does
+# everything needs less memory and gave better results. This one suits a small or old laptop.
+# [models.worker]
+# backend = "ollama"
+# model = "granite4.2:3b"
+# context = 16384

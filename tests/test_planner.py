@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from toto.graph import LintCheck, Task, TaskGraph
+from toto.graph import Check, LintCheck, PytestCheck, Task, TaskGraph, validate
 from toto.models.client import FakeModelClient, ModelError
-from toto.planner import PlanError, plan
+from toto.planner import PlanError, merge_tests_into_code, plan
 from toto.prompts import build_messages
 
 
@@ -82,3 +82,66 @@ def test_prompts_for_different_jobs_start_the_same() -> None:
     assert one[0] == two[0]
     assert "context" in one[0]["content"]
     assert (one[1]["content"], two[1]["content"]) == ("job one", "job two")
+
+
+# Code and its tests in one job
+
+LINT = LintCheck(type="lint")
+
+
+def job(id_: str, specialist: str, file: str, *needs: str, check: Check = LINT) -> Task:
+    return Task(
+        id=id_,
+        specialist=specialist,
+        title=f"Write {file}",
+        files=[file],
+        depends_on=list(needs),
+        check=check,
+    )
+
+
+def pytest_job(id_: str, file: str, *needs: str) -> Task:
+    return job(id_, "tests", file, *needs, check=PytestCheck(type="pytest", path=file))
+
+
+def merged(*tasks: Task) -> list[Task]:
+    return merge_tests_into_code(TaskGraph(goal="x", tasks=list(tasks))).tasks
+
+
+def test_a_tests_job_joins_the_code_it_tests(tmp_path: Path) -> None:
+    tasks = merged(
+        job("code", "python", "a.py"),
+        pytest_job("tests", "tests/test_a.py", "code"),
+        job("docs", "docs", "README.md", "tests", "code"),
+    )
+
+    assert [task.id for task in tasks] == ["code", "docs"]
+    assert tasks[0].files == ["a.py", "tests/test_a.py"]
+    assert tasks[0].check == PytestCheck(type="pytest", path="tests/test_a.py")
+    assert "Write a.py" in tasks[0].title
+    assert "Write tests/test_a.py" in tasks[0].title
+    assert tasks[1].depends_on == ["code"]
+    assert validate(TaskGraph(goal="x", tasks=tasks), tmp_path) == []
+
+
+def test_other_tests_jobs_stay_separate() -> None:
+    checked = PytestCheck(type="pytest", path="tests/test_old.py")
+    graphs = [
+        (job("a", "python", "a.py"), job("b", "python", "b.py"), pytest_job("t", "t.py", "a", "b")),
+        (job("a", "python", "a.py", check=checked), pytest_job("t", "t.py", "a")),
+        (job("a", "html", "a.html"), pytest_job("t", "t.py", "a")),
+        (pytest_job("t", "t.py"),),
+    ]
+
+    for tasks in graphs:
+        assert merged(*tasks) == list(tasks)
+
+
+def test_two_tests_jobs_for_the_same_code_are_not_both_merged() -> None:
+    tasks = merged(
+        job("code", "python", "a.py"),
+        pytest_job("one", "tests/test_one.py", "code"),
+        pytest_job("two", "tests/test_two.py", "code"),
+    )
+
+    assert [task.id for task in tasks] == ["code", "two"]

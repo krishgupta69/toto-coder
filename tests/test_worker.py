@@ -1,5 +1,7 @@
 """The worker with scripted replies."""
 
+import pytest
+
 from toto.graph import LintCheck, PytestCheck, Task
 from toto.models.client import FakeModelClient, ModelOutputError
 from toto.worker import JobInput, run_job
@@ -84,7 +86,7 @@ async def test_two_unusable_answers_return_the_reason_and_the_cost() -> None:
     result = await run_job(job(), "context", client)
 
     assert result.diff is None
-    assert "There is no diff" in (result.error or "")
+    assert "Put the path of each file" in (result.error or "")
     assert result.tokens_in > 0
     assert len(client.requests) == 2
 
@@ -96,3 +98,87 @@ async def test_files_with_code_blocks_are_fenced_safely() -> None:
     await run_job(job(task=task, files={"README.md": "# Hi\n```\ncode\n```\n"}), "c", client)
 
     assert "````\n# Hi\n```\ncode\n```\n````" in client.requests[0].messages[1]["content"]
+
+
+# Whole files instead of diffs
+
+
+def one_file(file: str, text: str | None) -> JobInput:
+    return job(task=TASK.model_copy(update={"files": [file]}), files={file: text})
+
+
+async def ask(job_input: JobInput, *replies: str) -> tuple[str | None, str | None]:
+    result = await run_job(job_input, "context", FakeModelClient(replies))
+    return result.diff, result.error
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "```python\nx = 2\n```",
+        "Here is the file:\n\n```\nx = 2\n```\nI changed x.",
+        "```python\nx = 2\n",
+        "x = 2\n",
+    ],
+    ids=["code block", "with chatter", "block never closed", "no block at all"],
+)
+async def test_a_whole_file_becomes_a_diff(reply: str) -> None:
+    diff, error = await ask(one_file("app.py", "x = 1\n"), reply)
+
+    assert error is None
+    assert diff == "--- a/app.py\n+++ b/app.py\n@@ -1,1 +1,1 @@\n-x = 1\n+x = 2\n"
+
+
+async def test_whole_files_for_a_job_with_several() -> None:
+    reply = "`app.py`:\n```python\nx = 2\n```\n\n### new.py\n```python\ny = 3\n```\n"
+
+    diff, _ = await ask(job(), reply)
+
+    assert diff is not None
+    assert "-x = 1\n+x = 2\n" in diff
+    assert "--- /dev/null\n+++ b/new.py\n@@ -0,0 +1,1 @@\n+y = 3\n" in diff
+
+
+@pytest.mark.parametrize("around", ["```markdown\n{}\n```", "Here:\n```\n{}\n```\n", "{}"])
+async def test_a_markdown_file_keeps_its_own_code_blocks(around: str) -> None:
+    reply = around.format("# Hi\n\n```python\nx = 1\n```\n\nBye")
+
+    diff, _ = await ask(one_file("README.md", None), reply)
+
+    assert diff is not None
+    assert [line[1:] for line in diff.split("\n")[3:-1]] == [
+        "# Hi",
+        "",
+        "```python",
+        "x = 1",
+        "```",
+        "",
+        "Bye",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("reply", "problem"),
+    [
+        ("```\nx = 1\n```", "same as the current file"),
+        ("```\n```", "empty"),
+        ("```\ny = 1\n# ... rest of the code ...\n```", "placeholder comment"),
+    ],
+)
+async def test_useless_whole_files_are_refused(reply: str, problem: str) -> None:
+    diff, error = await ask(one_file("app.py", "x = 1\n"), reply, reply)
+
+    assert diff is None
+    assert problem in (error or "")
+
+
+async def test_big_files_are_changed_with_diffs() -> None:
+    big = "x = 1\n" * 5000
+    client = FakeModelClient(["--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"])
+
+    await run_job(one_file("app.py", big), "context", client)
+    small_client = FakeModelClient(["x = 2"])
+    await run_job(one_file("app.py", "x = 1\n"), "context", small_client)
+
+    assert "unified diff" in client.requests[0].messages[1]["content"]
+    assert "complete new content of app.py" in small_client.requests[0].messages[1]["content"]

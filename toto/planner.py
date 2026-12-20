@@ -3,7 +3,7 @@
 import logging
 from pathlib import Path
 
-from toto.graph import TaskGraph, validate
+from toto.graph import LintCheck, PytestCheck, TaskGraph, validate
 from toto.models.client import ModelClient, ModelOutputError
 from toto.prompts import build_messages
 
@@ -22,11 +22,17 @@ names of functions, classes and routes that other jobs rely on.
 - `files` lists every file the job creates or edits, as paths from the top of the repo.
 - `depends_on` lists the ids of jobs that must finish first. Only add one when a job needs the \
 other job's result, because jobs that don't depend on each other run at the same time.
-- A job that writes tests depends on the job that writes the code they test. Tests for something \
-new go in a new file named after it.
+- Keep all changes to one file in one job. Never split a file over several jobs.
+- Code and its tests belong in the same job, because then the code can be fixed when a test fails. \
+List both files and check the job with pytest on the test file. Only make a job for the tests \
+specialist when the request is only about tests.
+- Tests for something new go in a new file named after it.
 - `check` is how we know the job worked. Use {"type": "pytest", "path": "<test file>"} for a job \
-whose tests exist by then, {"type": "command", "run": "<command>"} for another command, or \
-{"type": "lint"} when there is nothing to run yet.
+that writes or fixes something with tests, and {"type": "lint"} for pages, styles, docs and \
+anything else without tests. Use {"type": "command", "run": "<command>"} only for a script that is \
+already in the repo.
+- Checks run offline with Python 3.12, its standard library and pytest. Nothing else is installed.
+- Don't add tests to a request that doesn't ask for them, unless the job writes new Python code.
 
 Request: """
 
@@ -58,7 +64,7 @@ async def plan(request: str, context: str, client: ModelClient, repo: Path) -> T
             graph = TaskGraph.model_validate_json(reply.text)
             errors = validate(graph, repo)
             if not errors:
-                return graph
+                return merge_tests_into_code(graph)
             messages = [
                 *first_messages,
                 {"role": "assistant", "content": reply.text},
@@ -66,6 +72,37 @@ async def plan(request: str, context: str, client: ModelClient, repo: Path) -> T
             ]
         logger.info("The plan has problems: %s", errors)
     raise PlanError("The planner couldn't make a valid plan:\n" + _bullets(errors))
+
+
+def merge_tests_into_code(graph: TaskGraph) -> TaskGraph:
+    """Put a tests job into the code job it belongs to, so a failing test can be fixed.
+
+    Small planners like to split "add a function with tests" in two. Then the tests job finds the
+    bug but may not touch the code, and the code job is long done. Only jobs whose code has no check
+    of its own are merged, and only when the tests are about that one job.
+    """
+    tasks = {task.id: task for task in graph.tasks}
+    for tests in graph.tasks:
+        if tests.specialist != "tests" or len(tests.depends_on) != 1:
+            continue
+        code = tasks[tests.depends_on[0]]
+        if not isinstance(tests.check, PytestCheck) or not isinstance(code.check, LintCheck):
+            continue
+        if code.specialist not in ("python", "js"):
+            continue
+        tasks[code.id] = code.model_copy(
+            update={
+                "title": f"{code.title}. Also: {tests.title}",
+                "files": list(dict.fromkeys([*code.files, *tests.files])),
+                "check": tests.check,
+            }
+        )
+        del tasks[tests.id]
+        for id_, task in tasks.items():
+            if tests.id in task.depends_on:
+                needs = [code.id if needed == tests.id else needed for needed in task.depends_on]
+                tasks[id_] = task.model_copy(update={"depends_on": list(dict.fromkeys(needs))})
+    return graph.model_copy(update={"tasks": list(tasks.values())})
 
 
 def _fix_request(errors: list[str]) -> str:
