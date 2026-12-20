@@ -10,7 +10,7 @@ build/
 
 # TOTO run data and models
 .toto/
-models/
+/models/
 *.gguf
 *.safetensors
 *.bin

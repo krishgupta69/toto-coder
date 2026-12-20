@@ -6,6 +6,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Krish Gupta" }]
 dependencies = [
+    "httpx>=0.29.0",
+    "huggingface-hub>=2.8.0",
+    "jsonschema>=4.26.0",
     "pydantic>=2.14",
     "pydantic-settings>=2.16",
     "typer>=0.29",
