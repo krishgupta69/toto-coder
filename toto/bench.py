@@ -31,6 +31,8 @@ from toto.config import OllamaModel, TotoConfig
 from toto.diffs import Workspace
 from toto.git import GitError, git, git_text
 from toto.graph import CommandCheck
+from toto.models.client import ModelError
+from toto.models.manager import make_client
 from toto.run import run
 from toto.sandbox import IMAGE, SandboxMode, run_check
 
@@ -171,6 +173,7 @@ async def bench(
         tasks=tasks,
         results=[],
     )
+    await _warm_up(config)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         for number in range(1, repeat + 1):
             for task in tasks:
@@ -183,6 +186,16 @@ async def bench(
                     verdict = "passed" if result.passed else "failed"
                     on_progress(f"  hidden tests {verdict} in {result.seconds:.0f} s")
     return record
+
+
+async def _warm_up(config: TotoConfig) -> None:
+    """Load every model before timing anything, so the first run doesn't pay for loading it."""
+    for role in config.models:
+        try:
+            client = make_client(config, role)
+            await client.chat([{"role": "user", "content": "Hi"}], max_tokens=16, temperature=0)
+        except ModelError as error:
+            logger.warning("Couldn't load the %s model before starting: %s", role, error)
 
 
 async def _measure(
@@ -457,9 +470,11 @@ def _findings(by_mode: dict[Mode, list[Result]]) -> list[str]:
         if not calls
         else f"- {calls} connections went outside this network. That is a bug."
     )
+    repeats = max(r.repeat for r in base)
+    times = "once" if repeats == 1 else f"{repeats} times"
     findings.append(
-        f"- Each mode ran every task {max(r.repeat for r in base)} times. Small models vary "
-        "from run to run, so a difference of one or two runs can be chance."
+        f"- Each mode ran every task {times}. Small models vary from run to run, so a "
+        "difference of one or two runs can be chance."
     )
     return findings
 
