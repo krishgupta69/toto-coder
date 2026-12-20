@@ -1,0 +1,516 @@
+"""Measure TOTO against one model doing the whole request alone.
+
+Each task gets a fresh copy of its starter project and is done twice: as a baseline, where the
+model does the whole request as one job, and as a TOTO run with planning, several jobs and a
+review. Both use the same model, retries and sandbox. Then the task's hidden tests decide.
+"""
+
+import asyncio
+import ipaddress
+import logging
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+from pydantic import BaseModel
+
+from toto import __version__, hardware
+from toto.config import OllamaModel, TotoConfig
+from toto.diffs import Workspace
+from toto.git import GitError, git, git_text
+from toto.graph import CommandCheck
+from toto.run import run
+from toto.sandbox import IMAGE, SandboxMode, run_check
+
+logger = logging.getLogger(__name__)
+
+Mode = Literal["baseline", "toto"]
+MODES: tuple[Mode, ...] = ("baseline", "toto")
+
+# -P, -c and --confcutdir: nothing on the branch, such as a file called pytest.py or conftest.py,
+# can change how the hidden tests run.
+HIDDEN_TESTS = CommandCheck(
+    type="command",
+    run="python -P -m pytest -q --color=no --tb=short -p no:cacheprovider "
+    "-c hidden_tests/pytest.ini --confcutdir=hidden_tests hidden_tests",
+)
+HIDDEN_SETTINGS = "[pytest]\npythonpath = ..\n"
+# The same author and date every time, so a starter project always gets the same commit id.
+HISTORY = {
+    "GIT_AUTHOR_NAME": "TOTO Benchmark",
+    "GIT_AUTHOR_EMAIL": "benchmark@localhost",
+    "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_NAME": "TOTO Benchmark",
+    "GIT_COMMITTER_EMAIL": "benchmark@localhost",
+    "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+}
+POWER_SAMPLE_S = 1.0
+
+
+class Task(BaseModel):
+    """A benchmark task from `benchmarks/tasks/<name>/`."""
+
+    name: str
+    kind: str
+    request: str
+    used_in_development: bool = False
+
+
+class Result(BaseModel):
+    """One mode on one task, once. `passed` means the hidden tests passed."""
+
+    task: str
+    mode: Mode
+    repeat: int
+    passed: bool
+    toto_passed: bool
+    seconds: float
+    tokens_in: int
+    tokens_out: int
+    tokens_by_device: dict[str, int]
+    jobs: int
+    attempts: int
+    cloud_calls: int
+    gpu_wh: float | None
+    cpu_wh: float | None
+    problem: str = ""
+
+
+class Record(BaseModel):
+    """Everything a benchmark run measured, with what it ran on."""
+
+    date: str
+    toto_version: str
+    commit: str
+    hardware: hardware.HardwareReport
+    models: dict[str, str]
+    ollama_version: str | None
+    sandbox: str
+    repeat: int
+    tasks: list[Task]
+    results: list[Result]
+
+
+def load_tasks(folder: Path, names: Sequence[str] = ()) -> list[Task]:
+    """Read the tasks in `folder`, or only the named ones."""
+    found = sorted(path.parent for path in folder.glob("*/request.txt"))
+    unknown = set(names) - {path.name for path in found}
+    if unknown:
+        raise ValueError(f"No such tasks: {', '.join(sorted(unknown))}")
+    tasks = []
+    for path in found:
+        if names and path.name not in names:
+            continue
+        info_file = path / "task.toml"
+        info = tomllib.loads(info_file.read_text(encoding="utf-8")) if info_file.is_file() else {}
+        request = (path / "request.txt").read_text(encoding="utf-8").strip()
+        tasks.append(Task(name=path.name, request=request, **{"kind": "other"} | info))
+    return tasks
+
+
+def set_up(folder: Path, task: str, destination: Path) -> Path:
+    """Copy a task's starter project to `destination` and commit it there."""
+    shutil.copytree(folder / task / "repo", destination)
+    git(destination, "init", "--quiet", "--initial-branch=main")
+    git(destination, "add", "--all")
+    git(destination, "commit", "--quiet", "--message=Starter project", env=HISTORY)
+    return destination
+
+
+async def run_hidden_tests(
+    folder: Path, task: str, repo: Path, branch: str, mode: SandboxMode
+) -> bool:
+    """Run a task's hidden tests on a finished branch, in the sandbox."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        project = Path(temp) / "project"
+        project.mkdir()
+        workspace = Workspace(repo, f"hidden-tests-{os.urandom(3).hex()}")
+        try:
+            workspace.export(branch, project)
+        finally:
+            workspace.close(keep_branch=False)
+        # Copied in last, so nothing on the branch can replace them.
+        shutil.rmtree(project / "hidden_tests", ignore_errors=True)
+        shutil.copytree(folder / task / "hidden_tests", project / "hidden_tests")
+        (project / "hidden_tests" / "pytest.ini").write_text(HIDDEN_SETTINGS, encoding="utf-8")
+        result = await run_check(HIDDEN_TESTS, project, [], mode)
+    if not result.passed:
+        logger.info("Hidden tests failed for %s:\n%s", task, result.output)
+    return result.passed
+
+
+async def bench(
+    config: TotoConfig,
+    folder: Path,
+    tasks: list[Task],
+    repeat: int,
+    on_progress: Callable[[str], None] = lambda line: None,
+) -> Record:
+    """Run every task in both modes `repeat` times."""
+    record = Record(
+        date=f"{datetime.now():%Y-%m-%d}",
+        toto_version=__version__,
+        commit=_commit(),
+        hardware=hardware.scan(),
+        models=_model_ids(config),
+        ollama_version=_ollama_version(config.base_url),
+        sandbox=f"{config.sandbox} ({IMAGE})" if config.sandbox == "docker" else config.sandbox,
+        repeat=repeat,
+        tasks=tasks,
+        results=[],
+    )
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        for number in range(1, repeat + 1):
+            for task in tasks:
+                # Taking turns going first, so neither mode always gets a warm model.
+                for mode in MODES if number % 2 else reversed(MODES):
+                    repo = set_up(folder, task.name, Path(temp) / f"{task.name}-{mode}-{number}")
+                    on_progress(f"{task.name} ({mode}, run {number} of {repeat})...")
+                    result = await _measure(config, folder, task, mode, number, repo)
+                    record.results.append(result)
+                    verdict = "passed" if result.passed else "failed"
+                    on_progress(f"  hidden tests {verdict} in {result.seconds:.0f} s")
+    return record
+
+
+async def _measure(
+    config: TotoConfig, folder: Path, task: Task, mode: Mode, number: int, repo: Path
+) -> Result:
+    with count_cloud_calls() as calls, PowerMeter() as gpu, CpuEnergy() as cpu:
+        started = time.perf_counter()
+        report = await run(task.request, repo, config, single_job=mode == "baseline")
+        seconds = time.perf_counter() - started
+    passed = False
+    if report.branch:
+        passed = await run_hidden_tests(folder, task.name, repo, report.branch, config.sandbox)
+    attempts = [attempt for job in report.jobs for attempt in job.attempts]
+    tokens_in = report.planner_tokens_in + sum(a.tokens_in for a in attempts)
+    tokens_out = report.planner_tokens_out + sum(a.tokens_out for a in attempts)
+    return Result(
+        task=task.name,
+        mode=mode,
+        repeat=number,
+        passed=passed,
+        toto_passed=report.passed,
+        seconds=round(seconds, 1),
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        # Every job runs on this computer until devices can join (Day 5).
+        tokens_by_device={"this computer": tokens_in + tokens_out},
+        jobs=len(report.jobs),
+        attempts=len(attempts),
+        cloud_calls=len(calls),
+        gpu_wh=gpu.watt_hours,
+        cpu_wh=cpu.watt_hours,
+        problem=report.problem[:500],
+    )
+
+
+# Cloud calls
+
+
+_LISTENERS: list[list[str]] = []
+
+
+def _on_audit_event(event: str, args: tuple[Any, ...]) -> None:
+    if event != "socket.connect" or not _LISTENERS:
+        return
+    address = args[1]
+    if isinstance(address, tuple) and not _is_local(str(address[0])):
+        for listener in _LISTENERS:
+            listener.append(str(address[0]))
+
+
+def _is_local(host: str) -> bool:
+    try:
+        address = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return host == "localhost"
+    return address.is_loopback or address.is_private or address.is_link_local
+
+
+@contextmanager
+def count_cloud_calls() -> Iterator[list[str]]:
+    """Collect every connection this process opens to an address outside this network.
+
+    It uses Python's audit hooks, which see every socket connection, not only the ones made
+    through TOTO's own clients. Programs TOTO starts, such as git and docker, aren't covered.
+    """
+    if not getattr(sys, "_toto_audit_hook", False):
+        sys.addaudithook(_on_audit_event)
+        sys._toto_audit_hook = True  # type: ignore[attr-defined]
+    calls: list[str] = []
+    _LISTENERS.append(calls)
+    try:
+        yield calls
+    finally:
+        _LISTENERS.remove(calls)
+
+
+# Energy
+
+
+class PowerMeter:
+    """Add up the GPU's energy from `nvidia-smi` power readings, once a second."""
+
+    def __init__(self) -> None:
+        self.watt_hours: float | None = None
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._sample, daemon=True)
+        self._joules = 0.0
+        self._working = False
+
+    def __enter__(self) -> "PowerMeter":
+        self._working = _gpu_watts() is not None
+        if self._working:
+            self._thread.start()
+        return self
+
+    def __exit__(self, *error: object) -> None:
+        if self._working:
+            self._stop.set()
+            self._thread.join()
+            self.watt_hours = round(self._joules / 3600, 3)
+
+    def _sample(self) -> None:
+        last = time.perf_counter()
+        while not self._stop.wait(POWER_SAMPLE_S):
+            watts = _gpu_watts() or 0.0
+            now = time.perf_counter()
+            self._joules += watts * (now - last)
+            last = now
+
+
+def _gpu_watts() -> float | None:
+    try:
+        output = subprocess.run(
+            ["nvidia-smi", "--query-gpu=power.draw", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        ).stdout
+        return sum(float(line) for line in output.split())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+class CpuEnergy:
+    """CPU energy from Linux RAPL counters, where the system lets us read them."""
+
+    FILE = Path("/sys/class/powercap/intel-rapl:0/energy_uj")
+
+    def __init__(self) -> None:
+        self.watt_hours: float | None = None
+        self._start: int | None = None
+
+    def __enter__(self) -> "CpuEnergy":
+        self._start = self._read()
+        return self
+
+    def __exit__(self, *error: object) -> None:
+        end = self._read()
+        if self._start is not None and end is not None and end >= self._start:
+            self.watt_hours = round((end - self._start) / 3.6e9, 3)
+
+    def _read(self) -> int | None:
+        try:
+            return int(self.FILE.read_text())
+        except (OSError, ValueError):
+            return None
+
+
+# What it ran on
+
+
+def _commit() -> str:
+    try:
+        return git_text(Path.cwd(), "rev-parse", "--short", "HEAD")
+    except GitError:
+        return "unknown"
+
+
+def _model_ids(config: TotoConfig) -> dict[str, str]:
+    """Each model with Ollama's id for its exact files, or the GGUF's hash."""
+    try:
+        tags = httpx.get(f"{config.base_url}/api/tags", timeout=5, trust_env=False).json()
+        digests = {model["name"]: model["digest"][:12] for model in tags["models"]}
+    except (httpx.HTTPError, ValueError, KeyError):
+        digests = {}
+    ids = {}
+    for role, entry in config.models.items():
+        if isinstance(entry, OllamaModel):
+            name = entry.model if ":" in entry.model else f"{entry.model}:latest"
+            settings = f"{entry.context} context, thinking {'on' if entry.thinking else 'off'}"
+            ids[role] = f"{entry.model} (Ollama id {digests.get(name, 'unknown')}, {settings})"
+        else:
+            ids[role] = f"{entry.repo}/{entry.file} (sha256 {entry.sha256[:12]})"
+    return ids
+
+
+def _ollama_version(base_url: str) -> str | None:
+    try:
+        return httpx.get(f"{base_url}/api/version", timeout=5, trust_env=False).json()["version"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+
+
+# The report
+
+
+def render_results(record: Record) -> str:
+    """Write RESULTS.md from a record. Everything in it comes from the numbers."""
+    tasks = {task.name: task for task in record.tasks}
+    by_mode = {mode: [r for r in record.results if r.mode == mode] for mode in MODES}
+    hw = record.hardware
+    gpus = ", ".join(f"{gpu.name} ({gpu.vram_gb} GB)" for gpu in hw.gpus) or "no GPU"
+    lines = [
+        "# Results",
+        "",
+        f"Measured on {record.date} with `uv run toto bench --repeat {record.repeat}`, which "
+        "also writes this file. Raw numbers are in `.toto/bench/`.",
+        "",
+        "**Baseline:** the model plans, then does the whole request as one job. **TOTO:** the "
+        "plan's jobs run separately, then everything is checked together and reviewed. Both use "
+        "the same model, the same three tries per job and the same sandbox. A run counts as "
+        "passed only if the task's hidden tests pass.",
+        "",
+        "## Setup",
+        "",
+        f"- Computer: {hw.os}, {hw.cpu_name} ({hw.cpu_cores} logical cores), {hw.ram_gb} GB "
+        f"RAM, {gpus}",
+        *(f"- Model for {role}: {model}" for role, model in record.models.items()),
+        f"- Ollama {record.ollama_version or 'version unknown'}, sandbox: {record.sandbox}",
+        f"- TOTO {record.toto_version} at commit `{record.commit}`",
+        "",
+        "## Summary",
+        "",
+        "| | Baseline | TOTO |",
+        "|---|---|---|",
+        _row("Hidden tests passed", by_mode, _pass_rate),
+        _row("Median time", by_mode, lambda rs: f"{_median([r.seconds for r in rs]):.0f} s"),
+        _row("Median tokens", by_mode, lambda rs: f"{_median([_tokens(r) for r in rs]):,.0f}"),
+        _row("Jobs per run", by_mode, lambda rs: f"{_mean([r.jobs for r in rs]):.1f}"),
+        _row("Tries per job", by_mode, _tries_per_job),
+        _row("Cloud calls", by_mode, lambda rs: str(sum(r.cloud_calls for r in rs))),
+        _row("GPU energy per run", by_mode, lambda rs: _energy([r.gpu_wh for r in rs])),
+        _row("CPU energy per run", by_mode, lambda rs: _energy([r.cpu_wh for r in rs])),
+        "",
+        "## Per task",
+        "",
+        "| Task | Kind | Baseline passed | TOTO passed | Baseline time | TOTO time |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, task in tasks.items():
+        runs = {m: [r for r in by_mode[m] if r.task == name] for m in MODES}
+        mark = " *" if task.used_in_development else ""
+        lines.append(
+            f"| {name}{mark} | {task.kind} | {_pass_rate(runs['baseline'])} | "
+            f"{_pass_rate(runs['toto'])} | "
+            f"{_median([r.seconds for r in runs['baseline']]):.0f} s | "
+            f"{_median([r.seconds for r in runs['toto']]):.0f} s |"
+        )
+    if any(task.used_in_development for task in tasks.values()):
+        lines += ["", "\\* Used while the prompts were being developed, so not unseen."]
+    lines += ["", "## What this shows", "", *_findings(by_mode), ""]
+    return "\n".join(lines)
+
+
+def _findings(by_mode: dict[Mode, list[Result]]) -> list[str]:
+    """Plain statements about the numbers, never more than they show."""
+    base, toto = by_mode["baseline"], by_mode["toto"]
+    if not base or not toto:
+        return ["- Only one mode ran, so there is nothing to compare."]
+    passed = {mode: sum(r.passed for r in by_mode[mode]) for mode in MODES}
+    if passed["toto"] > passed["baseline"]:
+        verdict = f"TOTO passed {passed['toto'] - passed['baseline']} more runs than the baseline"
+    elif passed["toto"] < passed["baseline"]:
+        verdict = f"The baseline passed {passed['baseline'] - passed['toto']} more runs than TOTO"
+    else:
+        verdict = "TOTO and the baseline passed the same number of runs"
+    time_ratio = _median([r.seconds for r in toto]) / max(_median([r.seconds for r in base]), 1)
+    findings = [
+        f"- {verdict}, out of {len(base)} each.",
+        f"- TOTO's median run took {time_ratio:.1f} times as long as the baseline's.",
+    ]
+    wins = sorted({r.task for r in toto if r.passed} - {r.task for r in base if r.passed})
+    losses = sorted({r.task for r in base if r.passed} - {r.task for r in toto if r.passed})
+    if wins:
+        findings.append(f"- Only TOTO ever passed: {', '.join(wins)}.")
+    if losses:
+        findings.append(f"- Only the baseline ever passed: {', '.join(losses)}.")
+    calls = sum(r.cloud_calls for r in base + toto)
+    findings.append(
+        "- No run connected to anything outside this computer and its network."
+        if not calls
+        else f"- {calls} connections went outside this network. That is a bug."
+    )
+    findings.append(
+        f"- Each mode ran every task {max(r.repeat for r in base)} times. Small models vary "
+        "from run to run, so a difference of one or two runs can be chance."
+    )
+    return findings
+
+
+def _row(label: str, by_mode: dict[Mode, list[Result]], show: Callable[[list[Result]], str]) -> str:
+    return f"| {label} | {show(by_mode['baseline'])} | {show(by_mode['toto'])} |"
+
+
+def _pass_rate(results: list[Result]) -> str:
+    if not results:
+        return "-"
+    passed = sum(r.passed for r in results)
+    return f"{passed}/{len(results)} ({passed / len(results):.0%})"
+
+
+def _tries_per_job(results: list[Result]) -> str:
+    jobs = sum(r.jobs for r in results)
+    return f"{sum(r.attempts for r in results) / jobs:.2f}" if jobs else "-"
+
+
+def _tokens(result: Result) -> int:
+    return result.tokens_in + result.tokens_out
+
+
+def _median(values: list[float]) -> float:
+    return statistics.median(values) if values else 0.0
+
+
+def _mean(values: list[float]) -> float:
+    return statistics.fmean(values) if values else 0.0
+
+
+def _energy(values: list[float | None]) -> str:
+    known = [value for value in values if value is not None]
+    return f"{_mean(known):.2f} Wh" if known and len(known) == len(values) else "n/a"
+
+
+def save(record: Record, folder: Path) -> Path:
+    """Keep the raw numbers next to the run's other data."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{datetime.now():%Y%m%d-%H%M%S}.json"
+    path.write_text(record.model_dump_json(indent=1), encoding="utf-8")
+    return path
+
+
+def run_bench(
+    config: TotoConfig,
+    folder: Path,
+    names: Sequence[str],
+    repeat: int,
+    on_progress: Callable[[str], None],
+) -> Record:
+    """Run the benchmark from synchronous code, such as the command line."""
+    return asyncio.run(bench(config, folder, load_tasks(folder, names), repeat, on_progress))

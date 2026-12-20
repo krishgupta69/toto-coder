@@ -1,9 +1,19 @@
 """Turn a request into a job graph."""
 
 import logging
+import shlex
 from pathlib import Path
 
-from toto.graph import LintCheck, PytestCheck, TaskGraph, validate
+from toto.graph import (
+    Check,
+    CommandCheck,
+    LintCheck,
+    PytestCheck,
+    Task,
+    TaskGraph,
+    file_key,
+    validate,
+)
 from toto.models.client import ModelClient, ModelOutputError
 from toto.prompts import build_messages
 
@@ -113,6 +123,28 @@ def merge_tests_into_code(graph: TaskGraph) -> TaskGraph:
                 needs = [code.id if needed == tests.id else needed for needed in task.depends_on]
                 tasks[id_] = task.model_copy(update={"depends_on": list(dict.fromkeys(needs))})
     return graph.model_copy(update={"tasks": list(tasks.values())})
+
+
+def as_one_job(graph: TaskGraph) -> TaskGraph:
+    """The whole plan as a single job, for the baseline that `toto bench` compares TOTO with."""
+    files = list({file_key(file): file for task in graph.tasks for file in task.files}.values())
+    tests = [task.check.path for task in graph.tasks if isinstance(task.check, PytestCheck)]
+    check: Check = LintCheck(type="lint")
+    if len(tests) == 1:
+        check = PytestCheck(type="pytest", path=tests[0])
+    elif tests:
+        paths = " ".join(shlex.quote(f"./{path}") for path in dict.fromkeys(tests))
+        check = CommandCheck(type="command", run=f"python -m pytest -q -p no:cacheprovider {paths}")
+    specialists = [task.specialist for task in graph.tasks]
+    job = Task(
+        id="all",
+        specialist=max(set(specialists), key=specialists.count),
+        title="Do the whole request in one go",
+        files=files,
+        depends_on=[],
+        check=check,
+    )
+    return graph.model_copy(update={"tasks": [job]})
 
 
 def _fix_request(errors: list[str]) -> str:

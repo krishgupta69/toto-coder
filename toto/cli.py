@@ -11,7 +11,7 @@ from typing import Annotated
 
 import typer
 
-from toto import hardware, sandbox
+from toto import bench, hardware, sandbox
 from toto.config import ConfigError, TotoConfig, load_config
 from toto.context import ContextError
 from toto.git import GitError
@@ -33,7 +33,6 @@ app.add_typer(sandbox_app, name="sandbox")
 
 # Commands that don't work yet: name -> (when it arrives, what it will do).
 PLANNED_COMMANDS = {
-    "bench": ("on Day 4", "Compare the swarm with one model working alone."),
     "serve": ("on Day 5", "Let other devices on your Wi-Fi join this one."),
     "worker": ("on Day 5", "Join a coordinator and take jobs from it."),
     "devices": ("on Day 5", "Show the devices in the swarm."),
@@ -87,6 +86,38 @@ def run_request(
     typer.echo(f"Report: {report.path}")
     if not report.passed:
         raise typer.Exit(code=1)
+
+
+@app.command("bench")
+def bench_command(
+    tasks: Annotated[
+        str, typer.Option(help="Only these tasks, separated by commas. Default: all of them.")
+    ] = "",
+    repeat: Annotated[int, typer.Option(min=1, help="Times to run each task in each mode.")] = 1,
+    tasks_dir: Annotated[Path, typer.Option(help="Where the tasks are.")] = Path(
+        "benchmarks/tasks"
+    ),
+    results: Annotated[
+        Path, typer.Option(help="The report to write, after a run of all tasks.")
+    ] = Path("docs/RESULTS.md"),
+) -> None:
+    """Compare TOTO with one model doing each task alone, using hidden tests."""
+    config = _load_config()
+    names = [name.strip() for name in tasks.split(",") if name.strip()]
+    try:
+        record = bench.run_bench(config, tasks_dir, names, repeat, typer.echo)
+    except (ValueError, ContextError, GitError, ModelManagerError, SandboxError) as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    raw = bench.save(record, Path(".toto/bench"))
+    report = bench.render_results(record)
+    if names:
+        typer.echo(f"\n{report}\nOnly some tasks ran, so {results} was left alone.")
+    else:
+        results.parent.mkdir(parents=True, exist_ok=True)
+        results.write_text(report, encoding="utf-8")
+        typer.echo(f"\nWrote {results}")
+    typer.echo(f"Raw numbers: {raw}")
 
 
 @models_app.command("list")

@@ -21,7 +21,7 @@ from toto.git import GitError
 from toto.graph import LintCheck, Task, TaskGraph, validate
 from toto.models.client import ChatResult, Message, ModelClient, ModelError, ModelOutputError
 from toto.models.manager import make_client
-from toto.planner import PlanError, plan
+from toto.planner import PlanError, as_one_job, plan
 from toto.prompts import build_messages
 from toto.report import Attempt, JobReport, RunReport, write_report
 from toto.sandbox import CheckResult, SandboxError, ensure_ready, run_check
@@ -92,8 +92,12 @@ async def run(
     on_progress: Callable[[str], None] = lambda line: None,
     planner: ModelClient | None = None,
     worker: ModelClient | None = None,
+    single_job: bool = False,
 ) -> RunReport:
-    """Do a whole run and write its report. The clients come from the config unless given."""
+    """Do a whole run and write its report. The clients come from the config unless given.
+
+    With `single_job`, the plan is done as one job without a review: the baseline for benchmarks.
+    """
     ensure_ready(config.sandbox)
     planner = planner or make_client(config, "planner")
     worker = worker or make_client(config, "worker" if "worker" in config.models else "planner")
@@ -104,7 +108,7 @@ async def run(
     planner_meter = MeteredClient(planner)
     try:
         await _Run(request, workspace, config, planner_meter, worker, report, on_progress).go(
-            parallel
+            parallel, single_job
         )
     finally:
         has_work = workspace.head() != workspace.start
@@ -148,13 +152,15 @@ class _Run:
     def _say(self, line: str) -> None:
         self._on_progress(clean_text(line))
 
-    async def go(self, parallel: int) -> None:
+    async def go(self, parallel: int, single_job: bool = False) -> None:
         self._say("Planning...")
         try:
             graph = await plan(self._request, self._context, self._planner, self._workspace.path)
         except (PlanError, ModelError) as error:
             self._report.problem = str(error)
             return
+        if single_job:
+            graph = as_one_job(graph)
         self._say(f"Plan: {len(graph.tasks)} jobs")
         for task in graph.tasks:
             needs = f" (after {', '.join(task.depends_on)})" if task.depends_on else ""
@@ -162,6 +168,9 @@ class _Run:
 
         if not await self._do_jobs(graph, parallel):
             self._report.problem = "Not every job could be finished."
+            return
+        if single_job:
+            self._report.passed = True
             return
         failing = await self._failing_checks(graph.tasks)
         await self._review(graph, failing, parallel)
