@@ -1,0 +1,24 @@
+# TOTO Coder settings. Every value below is the default, so you only need the lines you change.
+#
+# Copy this file to one of these places. The first one found is used; they are not merged.
+#   1. ./toto.toml              the folder you run `toto` from
+#   2. the user config folder:
+#        Windows   %APPDATA%\toto\toto.toml
+#        macOS     ~/Library/Application Support/toto/toto.toml
+#        Linux     ~/.config/toto/toto.toml
+#
+# An environment variable beats the file: TOTO_CACHE_MAX_GB=5 overrides cache_max_gb.
+
+# Address of the local model server. TOTO sends prompts here and nowhere else.
+#   Ollama:        http://127.0.0.1:11434
+#   llama-server:  http://127.0.0.1:8080
+base_url = "http://127.0.0.1:11434"
+
+# Where downloaded model files are kept. Leave it out to use the normal cache folder for your OS:
+#   Windows   %LOCALAPPDATA%\toto\models
+#   macOS     ~/Library/Caches/toto/models
+#   Linux     ~/.cache/toto/models
+# cache_dir = "~/toto-models"
+
+# The most disk space that folder may use, in GB.
+cache_max_gb = 20
