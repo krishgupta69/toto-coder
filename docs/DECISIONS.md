@@ -231,3 +231,26 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 
 ### D42. Where a worker keeps its key
 - **Chose:** the OS keyring (Windows Credential Manager, macOS Keychain, Secret Service on Linux) through `keyring`, and a file only this user can read where there is none (a phone, a container).
+
+### D43. Specialist profiles are Markdown files with TOML settings
+- **Chose:** one file per specialist in `toto/specialists/`: settings between `+++` lines (file types, temperature), then the rules and one short example a worker is given. Python reads TOML itself, so no YAML library. The six names match what the planner may choose, and a test keeps them in step. If the planner gives a job to a specialist none of its files suit (a Python job for `index.html`), the job goes to the one specialist that clearly fits, and the report says so.
+- **Why:** prompts are easier to read, review and change as text files than as strings in code, and the same files ship to every worker.
+- **Fairness:** the profiles were written from general practice for each language. They were written after the Day 4 results were seen, so on purpose they contain nothing aimed at a benchmark task.
+
+### D44. The PR agent: one review per job, one for the whole change
+- **Chose:** after a job's check passes, the planner model reviews its change and answers `{approve, issues: [{file, line, problem, fix}]}`. If it lists issues, the same job gets one more try with them; that try is kept only if it passes the check too. At the end the whole change is reviewed the same way, and each changed file with issues becomes a fix job, checked like the job that made the file. Fix jobs are kept only if no check breaks.
+- **Why:** a reviewer catches problems a weak test doesn't. One round per job keeps the cost bounded, and keeping only changes that still pass means a wrong review can't make things worse.
+- **Considered:** letting the reviewer write fix jobs itself (the old final review, still used when the feature is off). Issues tied to files are more reliable for a small model than whole job descriptions.
+
+### D45. The mistakes log matches by words and files
+- **Chose:** each time a try fails and a later try of the same job passes, `.toto/mistakes.jsonl` gets the specialist, the line that said what was wrong, the bad and the good change, the run and the files. A new job gets up to 3 past mistakes of the same specialist that share files or words (of 4+ letters, without common ones) with its title and the request.
+- **Why:** no model, no embeddings and no new library: it's fast, gives the same answer every time and anyone can read why a mistake matched.
+- **Limit:** the benchmark starts every run from a fresh copy of a task, so it can't measure this; the log only helps over many runs on one project. Mistakes are always written down; adding them to prompts is off by default until it can be shown to help.
+
+### D46. New features are off until the benchmark says they help
+- **Chose:** `[features]` in `toto.toml` switches specialists, the PR agent and the mistakes log. `toto bench --compare-features` runs TOTO with each mix of the first two next to the baseline, and a feature is switched on by default only if it passes more hidden tests without costing much more time.
+- **Why:** each feature costs tokens and time. Keeping one that doesn't help would make TOTO slower for nothing.
+
+### D47. LoRA adapters wait for an adapter
+- **Chose:** not built yet. Loading an adapter per specialist only makes sense once one exists and beats its prompted base model on that specialist's tasks, and training was out of scope today.
+- **Next:** train the CSS adapter on Colab (training/README.md), add it as a pinned file in `toto.toml` with a `passed_eval` flag, and send llama-server the adapter for jobs of that specialist.

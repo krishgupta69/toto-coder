@@ -23,6 +23,8 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - `toto serve` lets devices on the same Wi-Fi pair with a 6-digit code and fetch models from this computer. `toto worker` finds it with mDNS (or `--coordinator`), pairs once and does jobs with its own model and sandbox. `toto devices` shows them; `toto devices remove` unpairs one.
 - `toto run --devices` and `toto bench --devices` share the jobs with paired devices. A job only goes to a device that fits it, and a device that disappears mid-job gives its job back to another one.
 - The run report says which device wrote each job.
+- Specialist profiles for html, css, js, python, tests and docs in `toto/specialists/`, a PR agent that reviews each job's change and the whole change, and a mistakes log in `.toto/mistakes.jsonl`. Each is switched in `[features]` and stays off until the benchmark shows it helps.
+- `toto bench --specialists on|off --review on|off --mistakes on|off`, and `--compare-features` to run TOTO with each mix side by side.
 
 ### Security
 
