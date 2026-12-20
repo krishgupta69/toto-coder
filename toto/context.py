@@ -6,9 +6,10 @@ reuse the work it did on it for the previous prompt.
 
 import ast
 import re
-import subprocess
 import warnings
 from pathlib import Path, PurePosixPath
+
+from toto.git import GitError, git
 
 CHARS_PER_TOKEN = 4  # a rough average that needs no tokenizer
 MAX_FILE_BYTES = 500_000  # bigger files are usually generated; list them without a summary
@@ -88,14 +89,10 @@ def _importance(file: str) -> tuple[bool, int, str]:
 def _git_files(repo: Path) -> list[str]:
     """Files git tracks, sorted. Names with control characters are left out of prompts."""
     try:
-        result = subprocess.run(
-            ["git", "-C", str(repo), "ls-files", "-z"], capture_output=True, check=True
-        )
-    except FileNotFoundError as error:
-        raise ContextError("TOTO needs git, and it isn't installed.") from error
-    except subprocess.CalledProcessError as error:
-        raise ContextError(f"{repo} isn't a git repository.") from error
-    names = result.stdout.decode("utf-8", errors="replace").split("\0")
+        output = git(repo, "ls-files", "-z")
+    except GitError as error:
+        raise ContextError(f"Can't list the files in {repo}: {error}") from error
+    names = output.decode("utf-8", errors="replace").split("\0")
     return sorted({name for name in names if name and name.isprintable()})
 
 

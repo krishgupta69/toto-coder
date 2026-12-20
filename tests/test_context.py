@@ -97,5 +97,5 @@ def test_deleted_and_huge_files_are_only_named(repo: Path, monkeypatch: pytest.M
 
 
 def test_a_folder_outside_git_is_a_clear_error(tmp_path: Path) -> None:
-    with pytest.raises(ContextError, match="isn't a git repository"):
+    with pytest.raises(ContextError, match="not a git repository"):
         build_repo_context(tmp_path, 100)
