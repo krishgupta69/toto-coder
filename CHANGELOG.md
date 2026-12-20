@@ -7,5 +7,8 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 ### Added
 
 - `toto` command line tool. `toto scan` shows this device's hardware and suggests a role and model size (`--json` for the raw report). The other commands say which day they arrive.
+- `toto models list`, `pull` and `prune` for models in `toto.toml`. Ollama models stay in Ollama's store; GGUF files are downloaded from Hugging Face at a pinned version, checked against their sha256 and kept under `cache_max_gb`.
+- A model client for Ollama and llama-server with checked JSON output, and a fake one for tests.
+- `benchmarks/compare_models.py` compares models on five short coding prompts without running any code they write.
 - Settings from `toto.toml` or `TOTO_*` environment variables, with every option explained in `toto.example.toml`.
 - CI on Windows, macOS and Linux, plus ruff and a gitleaks secret scan before every commit.

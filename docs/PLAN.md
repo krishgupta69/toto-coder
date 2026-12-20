@@ -20,14 +20,14 @@ Seven days, one goal per day. A day is done only when its "Done when" checks pas
 
 ## Day 1: Setup, hardware scan, models
 
-- [ ] `pyproject.toml` (uv), `toto/` package, `tests/`, ruff config, `.gitignore`, `CHANGELOG.md`, version `0.1.0.dev0`
-- [ ] Typer CLI `toto` with subcommands: `scan`, `models`, `serve`, `worker`, `run`, `devices`, `bench`
-- [ ] Config loader for `toto.toml` (pydantic settings) + commented `toto.example.toml`
-- [ ] `toto scan`: OS, CPU cores, RAM, GPU (NVIDIA via `nvidia-smi`, Apple Silicon unified memory, else none), free disk, and the recommended role (planner, specialist or test runner) from the tier table in ARCHITECTURE.md
-- [ ] `ModelClient` (OpenAI-compatible chat, optional JSON schema) + `FakeModelClient` for tests
-- [ ] Model manager: registry in `toto.toml`, `toto models list | pull | prune`, download with `huggingface_hub`, pinned revision + sha256 check, `cache_max_gb` with least-recently-used deletion, offline once cached
-- [ ] Never store the same model twice: when the backend is Ollama, the model manager pulls through Ollama and reuses its store instead of keeping a second GGUF copy. `toto models list` shows total disk used
-- [ ] CI: GitHub Actions running ruff + pytest on Windows, macOS and Linux; pre-commit with ruff and gitleaks (secret scanner)
+- [x] `pyproject.toml` (uv), `toto/` package, `tests/`, ruff config, `.gitignore`, `CHANGELOG.md`, version `0.1.0.dev0`
+- [x] Typer CLI `toto` with subcommands: `scan`, `models`, `serve`, `worker`, `run`, `devices`, `bench`
+- [x] Config loader for `toto.toml` (pydantic settings) + commented `toto.example.toml`
+- [x] `toto scan`: OS, CPU cores, RAM, GPU (NVIDIA via `nvidia-smi`, Apple Silicon unified memory, else none), free disk, and the recommended role (planner, specialist or test runner) from the tier table in ARCHITECTURE.md
+- [x] `ModelClient` (OpenAI-compatible chat, optional JSON schema) + `FakeModelClient` for tests
+- [x] Model manager: registry in `toto.toml`, `toto models list | pull | prune`, download with `huggingface_hub`, pinned revision + sha256 check, `cache_max_gb` with least-recently-used deletion, offline once cached
+- [x] Never store the same model twice: when the backend is Ollama, the model manager pulls through Ollama and reuses its store instead of keeping a second GGUF copy. `toto models list` shows total disk used
+- [x] CI: GitHub Actions running ruff + pytest on Windows, macOS and Linux; pre-commit with ruff and gitleaks (secret scanner)
 
 Done when: `toto scan` prints a readable report, `toto models pull` downloads a small coder model into the cache, and CI is green.
 

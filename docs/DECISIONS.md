@@ -78,3 +78,32 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Chose:** a small `.githooks/pre-commit` script that calls `pre-commit run`. CI runs on Python 3.11 and runs the real `toto scan` once per OS.
 - **Why:** this repo already points git at `.githooks` to keep commits in Krish's name, and `pre-commit install` refuses to work when that is set. This way one setup command turns on both. CI uses 3.11 because laptops usually have something newer, so only CI would notice code that needs 3.12. The tests fake the hardware, so the real scan is the only check of the macOS and Linux detection code.
 - **Considered:** dropping `.githooks` for `pre-commit install` (every clone would need the commit message hook installed separately).
+
+### D15. Ollama requests use its native endpoint, llama-server uses the OpenAI one
+- **Chose:** one client class. When a model has a `context` size (every Ollama model in `toto.toml` does), requests go to Ollama's `/api/chat` with that size and `truncate: false`. Otherwise they go to `/v1/chat/completions`.
+- **Why:** Ollama gives GPUs under 24 GB only 4096 tokens of context, and its `/v1` endpoint ignores attempts to change that. We sent a 7253-token prompt to `llama3.2` on Ollama 0.40.6: it kept 2050 tokens, dropped the rest without an error and answered wrongly. Other models returned an error. A planner that silently loses most of the repo would be very hard to debug, so we use the endpoint that always fails loudly.
+- **Trade-off:** two request formats to maintain, and Ollama reloads the model (about 10 seconds) when the context size changes, so a model should keep one size.
+- **Considered:** creating a copy of each model with a bigger context through Ollama (works, but still cuts prompts that are too long), asking every user to change a setting in the Ollama app (easy to forget).
+
+### D16. Check every JSON reply ourselves, and treat a cut-off reply as a failure
+- **Chose:** the client validates JSON against the schema with the `jsonschema` library even when the server promises to follow it. A reply that stopped at `max_tokens` raises an error.
+- **Why:** servers and models differ in how well they enforce schemas, and the planner's output drives everything after it. Half a diff or half a JSON object is never useful, so failing early lets the caller retry.
+- **Considered:** trusting the server (breaks quietly), writing our own validator (more code and more bugs than a well-known library).
+
+### D17. Small "thinking" models answer directly by default
+- **Chose:** `thinking = false` unless a model's entry in `toto.toml` turns it on.
+- **Why:** most new small models can reason at length before answering. That uses many more tokens for jobs that are meant to be small, and tests are our judge of quality.
+- **Trade-off:** thinking may help the planner. Day 4's benchmark can measure that, and switching it on is one line.
+
+### D18. How TOTO stores and deletes models
+- **Chose:** Ollama models stay in Ollama's store. GGUF files go in TOTO's cache as `<sha256>/<file>`, moved there only after the hash matches. `toto models prune` cleans only that cache. Ollama models are deleted only when you name them, and only if they are in `toto.toml`.
+- **Why:** a file in the cache is already verified, so it can be used offline without checking again. Naming folders by hash means the same file is never stored twice. People have their own models in Ollama, so a cleanup command must never guess which ones to delete.
+- **Trade-off:** `cache_max_gb` doesn't limit Ollama models, and they have to be deleted by name.
+- **Considered:** Hugging Face's own cache layout (harder to cap and to see what's in it), deleting old Ollama models automatically (could delete something you use elsewhere).
+
+### D19. Two models: Qwen2.5-Coder 7B plans, Granite 4.2 3B writes the code
+- **Chose:** `qwen2.5-coder:7b` as the planner and `granite4.2:3b` as the worker, both with 16384 tokens of context.
+- **Why:** we ran five models on the same five prompts (see `docs/MODELS.md`). The 7B got every plan right and fits fully on an 8 GB GPU. The 3B was the only model that wrote correct code and working diffs every time, and it was the second fastest.
+- **Surprise:** bigger wasn't better at diffs. The 7B changed a line into the same line, so its diff applied and fixed nothing.
+- **Trade-off:** the two together are about 9 GB, more than the GPU has, so Ollama may have to swap them. The planner only runs at the start and end of a run, so that should happen rarely. One model for both roles is still possible: use the same model in both tables.
+- **Considered:** Granite 4.2 8B (good plans, but slower, rambling and slightly too big for the GPU), MiMo V2.6 9B (newest, but needs a newer Ollama than this laptop has).
