@@ -2,7 +2,7 @@
 
 Seven days, one goal per day. A day is done only when its "Done when" checks pass. Tick boxes as you go.
 
-**Current day: 5**
+**Current day: 6** (Day 5's check on a real second device is still open)
 
 ## Rules for every day
 
@@ -64,14 +64,16 @@ Done when: anyone can rerun the numbers with one command.
 
 ## Day 5: Many devices on one Wi-Fi
 
-- [ ] `toto worker`: daemon that announces itself over mDNS with its capabilities (RAM, GPU, model, roles)
-- [ ] Pairing: coordinator shows a 6-digit code; the worker joins once and gets a token for later requests
-- [ ] Jobs leased with a timeout; heartbeats; a lost worker's jobs go back in the queue
-- [ ] Capability-aware scheduling, plus a test-runner-only role for devices too weak for AI
-- [ ] LAN model sharing: workers fetch model files from the coordinator's cache first, Hugging Face only as a fallback
-- [ ] `toto devices` lists devices, roles and current jobs
+- [x] `toto worker`: daemon that announces itself over mDNS with its capabilities (RAM, GPU, model, roles) (the coordinator announces itself; workers find it and register their capabilities)
+- [x] Pairing: coordinator shows a 6-digit code; the worker joins once and gets a token for later requests (a key that signs every request, D35)
+- [x] Jobs leased with a timeout; heartbeats; a lost worker's jobs go back in the queue
+- [x] Capability-aware scheduling, plus a test-runner-only role for devices too weak for AI
+- [x] LAN model sharing: workers fetch model files from the coordinator's cache first, Hugging Face only as a fallback
+- [x] `toto devices` lists devices, roles and current jobs
 
 Done when: two machines on one Wi-Fi finish a benchmark task together, and unplugging a worker mid-job still ends in a finished run. Save `docs/demos/day5.mp4`.
+
+So far (2026-12-21): two worker processes on one computer finish a 4-job run after one is killed mid-job (tests/test_net_swarm.py), and a Docker container as a second device paired, took the coordinator's model, lost its network mid-job and rejoined, and the run passed. Still to do: a real second device (Krish's Android phone, docs/DEVICES.md) and the demo clip.
 
 ## Day 6: Specialists and PR agent
 
