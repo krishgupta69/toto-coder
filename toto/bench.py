@@ -66,6 +66,13 @@ HISTORY = {
     "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
 }
 POWER_SAMPLE_S = 1.0
+UNFINISHED = "unfinished.json"
+# A stopped benchmark is carried on only if nothing that changes its numbers is different.
+SAME_SETUP = ("commit", "models", "ollama_version", "sandbox", "repeat", "tasks", "variants")
+
+
+class BenchError(ValueError):
+    """An unfinished benchmark can't be carried on, or starting again would lose it."""
 
 
 class Task(BaseModel):
@@ -112,6 +119,7 @@ class Record(BaseModel):
     results: list[Result]
     variants: dict[str, FeatureSettings] = {TOTO: FeatureSettings()}
     command: str = ""
+    stops: int = 0  # times it was stopped and carried on with --resume
 
     @property
     def modes(self) -> list[Mode]:
@@ -186,11 +194,14 @@ async def bench(
     devices: bool = False,
     variants: dict[str, FeatureSettings] | None = None,
     command: str = "",
+    keep: Path | None = None,
+    resume: bool = False,
 ) -> Record:
     """Run every task as the baseline and as each TOTO variant, `repeat` times.
 
     The variants default to TOTO with the features in `config`. With `devices`, paired devices
-    take jobs too.
+    take jobs too. With `keep`, every finished run is saved there at once, and `resume` carries
+    on the benchmark saved there instead of starting again.
     """
     record = Record(
         date=f"{datetime.now():%Y-%m-%d}",
@@ -206,10 +217,49 @@ async def bench(
         variants=variants or {TOTO: config.features},
         command=command or f"uv run toto bench --repeat {repeat}",
     )
+    if keep is not None:
+        record = _carry_on(record, keep, on_progress) if resume else _start(record, keep)
     await _warm_up(config)
     async with _network(config, devices, on_progress) as network:
-        await _run_all(config, folder, tasks, repeat, on_progress, record, network)
+        await _run_all(config, folder, tasks, repeat, on_progress, record, network, keep)
     return record
+
+
+def _start(record: Record, keep: Path) -> Record:
+    if keep.exists():
+        raise BenchError(
+            f"An unfinished benchmark is saved in {keep}. Carry it on with --resume, "
+            "or delete that file to start again."
+        )
+    _keep(record, keep)
+    return record
+
+
+def _carry_on(fresh: Record, keep: Path, on_progress: Callable[[str], None]) -> Record:
+    """The saved record, if it was measured the same way as this run would be."""
+    try:
+        saved = Record.model_validate_json(keep.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise BenchError(f"There's no unfinished benchmark in {keep} to carry on.") from error
+    except ValueError as error:
+        raise BenchError(f"The unfinished benchmark in {keep} can't be read: {error}") from error
+    different = [name for name in SAME_SETUP if getattr(saved, name) != getattr(fresh, name)]
+    if different:
+        raise BenchError(
+            f"The unfinished benchmark in {keep} has a different {', '.join(different)}, so "
+            "its numbers can't be mixed with this run's. Delete that file to start again."
+        )
+    total = len(saved.tasks) * len(saved.modes) * saved.repeat
+    on_progress(f"Carrying on: {len(saved.results)} of {total} runs were already done.")
+    return saved.model_copy(update={"stops": saved.stops + 1})
+
+
+def _keep(record: Record, keep: Path) -> None:
+    """Save the record so far. Written to a new file first, so a crash never leaves half of it."""
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    partial = keep.with_name(keep.name + ".part")
+    partial.write_text(record.model_dump_json(indent=1), encoding="utf-8")
+    partial.replace(keep)
 
 
 @contextlib.asynccontextmanager
@@ -235,19 +285,25 @@ async def _run_all(
     on_progress: Callable[[str], None],
     record: Record,
     network: Devices | None,
+    keep: Path | None = None,
 ) -> None:
     modes = record.modes
+    done = {(result.task, result.mode, result.repeat) for result in record.results}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         for number in range(1, repeat + 1):
             for task in tasks:
                 # Taking turns going first, so neither mode always gets a warm model.
                 for mode in modes if number % 2 else reversed(modes):
+                    if (task.name, mode, number) in done:
+                        continue
                     repo = set_up(folder, task.name, Path(temp) / f"{task.name}-{mode}-{number}")
                     on_progress(f"{task.name} ({mode}, run {number} of {repeat})...")
                     features = record.variants.get(mode, FeatureSettings())  # baseline: none
                     run_config = config.model_copy(update={"features": features})
                     result = await _measure(run_config, folder, task, mode, number, repo, network)
                     record.results.append(result)
+                    if keep is not None:
+                        _keep(record, keep)
                     verdict = "passed" if result.passed else "failed"
                     on_progress(f"  hidden tests {verdict} in {result.seconds:.0f} s")
 
@@ -492,6 +548,14 @@ def render_results(record: Record) -> str:
         f"- Ollama {record.ollama_version or 'version unknown'}, sandbox: {record.sandbox}",
         f"- TOTO {record.toto_version} at commit `{record.commit}`",
         *(
+            [
+                f"- Stopped and carried on with `--resume` {_times(record.stops)}; runs "
+                "finished before a stop were kept, the one in progress was run again"
+            ]
+            if record.stops
+            else []
+        ),
+        *(
             f"- {_label(mode)}: {_switched_on(features)}"
             for mode, features in record.variants.items()
         ),
@@ -622,6 +686,10 @@ def _variant_finding(
     return f"{line}. Its median run took {ratio:.1f} times as long."
 
 
+def _times(count: int) -> str:
+    return "once" if count == 1 else f"{count} times"
+
+
 def _row(label: str, by_mode: dict[Mode, list[Result]], show: Callable[[list[Result]], str]) -> str:
     return f"| {label} | {' | '.join(show(results) for results in by_mode.values())} |"
 
@@ -672,8 +740,12 @@ def run_bench(
     devices: bool = False,
     variants: dict[str, FeatureSettings] | None = None,
     command: str = "",
+    keep: Path | None = None,
+    resume: bool = False,
 ) -> Record:
     """Run the benchmark from synchronous code, such as the command line."""
     tasks = load_tasks(folder, names)
-    work = bench(config, folder, tasks, repeat, on_progress, devices, variants, command)
+    work = bench(
+        config, folder, tasks, repeat, on_progress, devices, variants, command, keep, resume
+    )
     return asyncio.run(work)

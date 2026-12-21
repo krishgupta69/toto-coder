@@ -254,3 +254,9 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 ### D47. LoRA adapters wait for an adapter
 - **Chose:** not built yet. Loading an adapter per specialist only makes sense once one exists and beats its prompted base model on that specialist's tasks, and training was out of scope today.
 - **Next:** train the CSS adapter on Colab (training/README.md), add it as a pinned file in `toto.toml` with a `passed_eval` flag, and send llama-server the adapter for jobs of that specialist.
+
+### D48. The benchmark saves every run and can carry on after a stop
+- **Chose:** `toto bench` saves the record to `.toto/bench/unfinished.json` after every finished run, writing a new file and then swapping it in, so a crash never leaves half a file. `toto bench --resume` carries on from there and skips the runs already done; the run that was in progress is done again from the start. A normal `toto bench` refuses to start while an unfinished one is saved, so it's never lost by accident.
+- **Why:** the first `--compare-features` run takes about 7 hours. On 2026-12-21 the laptop slept and was then turned off partway through, and every result was lost, because they were only saved at the end.
+- **Fair numbers:** a benchmark is carried on only if the commit, models, Ollama version, sandbox, tasks, variants and number of runs are all the same as when it started, so numbers measured two different ways are never mixed. RESULTS.md says how many times it was stopped.
+- **Considered:** one file per run (more files to put back together), or saving only every few runs (loses more when it stops). One file rewritten each time is simplest; it's at most a few hundred KB.

@@ -161,3 +161,23 @@ def test_model_problems_are_a_short_error(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert result.exit_code == 1
     assert "Error: the disk is on fire" in result.stderr
+
+
+def test_bench_resume_is_passed_on_and_its_problems_are_a_short_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from toto import bench  # noqa: PLC0415
+
+    seen: dict[str, object] = {}
+
+    def fake_run_bench(*args: object) -> None:
+        seen["keep"], seen["resume"] = args[-2:]
+        raise bench.BenchError("There's no unfinished benchmark to carry on.")
+
+    monkeypatch.setattr(bench, "run_bench", fake_run_bench)
+
+    result = runner.invoke(app, ["bench", "--resume"])
+
+    assert result.exit_code == 1
+    assert "no unfinished benchmark" in result.output
+    assert seen == {"keep": Path(".toto/bench/unfinished.json"), "resume": True}

@@ -46,6 +46,7 @@ devices_app = typer.Typer(help="Show or remove the devices paired with this comp
 app.add_typer(devices_app, name="devices")
 
 NETWORK_ERRORS = (NetworkError, ContextError, GitError, ModelManagerError, SandboxError)
+BENCH_DATA = Path(".toto/bench")
 
 
 @app.callback()
@@ -134,6 +135,9 @@ def bench_command(
         bool,
         typer.Option(help="Run TOTO with each mix of specialists and review, side by side."),
     ] = False,
+    resume: Annotated[
+        bool, typer.Option(help="Carry on a benchmark that stopped, keeping its finished runs.")
+    ] = False,
 ) -> None:
     """Compare TOTO with one model doing each task alone, using hidden tests."""
     config = _load_config()
@@ -144,14 +148,18 @@ def bench_command(
     variants = bench.feature_variants(features) if compare_features else {bench.TOTO: features}
     names = [name.strip() for name in tasks.split(",") if name.strip()]
     command = " ".join(["uv run toto", *sys.argv[1:]]) if sys.argv[1:2] == ["bench"] else ""
+    keep = BENCH_DATA / bench.UNFINISHED
+    if not resume:
+        typer.echo(f"Each finished run is saved in {keep}; if this stops, carry on with --resume.")
     try:
         record = bench.run_bench(
-            config, tasks_dir, names, repeat, typer.echo, devices, variants, command
+            config, tasks_dir, names, repeat, typer.echo, devices, variants, command, keep, resume
         )
     except (ValueError, *NETWORK_ERRORS) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
-    raw = bench.save(record, Path(".toto/bench"))
+    raw = bench.save(record, BENCH_DATA)
+    keep.unlink(missing_ok=True)
     report = bench.render_results(record)
     if names:
         typer.echo(f"\n{report}\nOnly some tasks ran, so {results} was left alone.")

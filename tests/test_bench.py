@@ -307,3 +307,82 @@ async def test_each_toto_variant_runs_with_its_own_features(
     assert "| | Baseline | TOTO | TOTO + review | TOTO + specialists |" in text
     assert "- TOTO + specialists: with specialists, mistakes" in text
     assert "- TOTO + review passed 0 of 1 runs, against 0 for plain TOTO." in text
+
+
+class PowerCut(Exception):
+    pass
+
+
+def _runs_until(stop_at: int | None, calls: list[str]) -> Any:
+    """A `run` that does nothing, and fails like a power cut on call number `stop_at`."""
+
+    async def fake_run(request: str, repo: Path, config: TotoConfig, **options: Any) -> Any:
+        calls.append(request)
+        if len(calls) == stop_at:
+            raise PowerCut
+        return RunReport(id="r", request=request, branch=None)
+
+    return fake_run
+
+
+async def test_every_finished_run_is_saved_so_a_stopped_benchmark_carries_on(
+    tasks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = tmp_path / "bench" / bench.UNFINISHED
+    loaded = bench.load_tasks(tasks)
+    calls: list[str] = []
+    monkeypatch.setattr(bench, "run", _runs_until(3, calls))
+
+    with pytest.raises(PowerCut):
+        await bench.bench(TotoConfig(), tasks, loaded, 1, keep=keep)
+
+    saved = bench.Record.model_validate_json(keep.read_text(encoding="utf-8"))
+    assert [(r.task, r.mode) for r in saved.results] == [("one", "baseline"), ("one", "toto")]
+
+    calls.clear()
+    monkeypatch.setattr(bench, "run", _runs_until(None, calls))
+    lines: list[str] = []
+    record = await bench.bench(TotoConfig(), tasks, loaded, 1, lines.append, keep=keep, resume=True)
+
+    assert calls == ["Do two", "Do two"]  # only the runs that hadn't finished
+    assert [(r.task, r.mode) for r in record.results] == [
+        ("one", "baseline"),
+        ("one", "toto"),
+        ("two", "baseline"),
+        ("two", "toto"),
+    ]
+    assert lines[0] == "Carrying on: 2 of 4 runs were already done."
+    assert record.stops == 1
+    assert "- Stopped and carried on with `--resume` once;" in bench.render_results(record)
+
+
+async def test_starting_again_never_overwrites_an_unfinished_benchmark(
+    tasks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = tmp_path / bench.UNFINISHED
+    keep.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(bench, "run", _runs_until(None, []))
+
+    with pytest.raises(bench.BenchError, match="Carry it on with --resume"):
+        await bench.bench(TotoConfig(), tasks, bench.load_tasks(tasks), 1, keep=keep)
+
+    assert keep.read_text(encoding="utf-8") == "{}"
+
+
+async def test_a_benchmark_measured_differently_is_not_carried_on(
+    tasks: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keep = tmp_path / bench.UNFINISHED
+    loaded = bench.load_tasks(tasks, ["one"])
+    calls: list[str] = []
+    monkeypatch.setattr(bench, "run", _runs_until(2, calls))
+    with pytest.raises(PowerCut):
+        await bench.bench(TotoConfig(), tasks, loaded, 2, keep=keep)
+
+    with pytest.raises(bench.BenchError, match="different repeat"):
+        await bench.bench(TotoConfig(), tasks, loaded, 1, keep=keep, resume=True)
+    with pytest.raises(bench.BenchError, match="no unfinished benchmark"):
+        await bench.bench(TotoConfig(), tasks, loaded, 2, keep=tmp_path / "nope", resume=True)
+    keep.write_text("not json", encoding="utf-8")
+    with pytest.raises(bench.BenchError, match="can't be read"):
+        await bench.bench(TotoConfig(), tasks, loaded, 2, keep=keep, resume=True)
