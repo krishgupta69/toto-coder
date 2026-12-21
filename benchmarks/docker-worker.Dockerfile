@@ -7,4 +7,6 @@ COPY . /src
 RUN pip install --no-cache-dir /src && useradd --create-home toto
 USER toto
 WORKDIR /home/toto
+# As the container's first process, Python ignores SIGTERM, so stop it like Ctrl+C instead.
+STOPSIGNAL SIGINT
 ENTRYPOINT ["toto"]
