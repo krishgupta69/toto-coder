@@ -2,7 +2,7 @@
 
 Seven days, one goal per day. A day is done only when its "Done when" checks pass. Tick boxes as you go.
 
-**Current day: 4**
+**Current day: 5**
 
 ## Rules for every day
 
@@ -55,10 +55,10 @@ Done when: with a 3B coder model on CPU, `toto run` finishes the 3 starter tasks
 
 ## Day 4: Benchmark (your resume numbers)
 
-- [ ] At least 10 small tasks in `benchmarks/tasks/<name>/` (starter repo, request, hidden tests); grow to 20 when time allows
-- [ ] `toto bench`: each task run as **baseline** (planner model alone) and **TOTO** (swarm)
-- [ ] Record pass rate, wall time, tokens per device, retries, cloud calls (must be 0), energy where measurable (Linux RAPL; else an estimate)
-- [ ] `docs/RESULTS.md` with exact hardware and model versions
+- [x] At least 10 small tasks in `benchmarks/tasks/<name>/` (starter repo, request, hidden tests); grow to 20 when time allows (11 so far, each with a reference answer)
+- [x] `toto bench`: each task run as **baseline** (planner model alone) and **TOTO** (swarm)
+- [x] Record pass rate, wall time, tokens per device, retries, cloud calls (must be 0), energy where measurable (Linux RAPL; else an estimate) (GPU energy from nvidia-smi; CPU energy is n/a on Windows)
+- [x] `docs/RESULTS.md` with exact hardware and model versions
 
 Done when: anyone can rerun the numbers with one command.
 
