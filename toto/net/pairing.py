@@ -103,7 +103,7 @@ class DeviceStore:
         else:
             self._data = _DeviceFile(coordinator_id=new_id("c"), coordinator_name=name)
             self._save()
-        self._mtime = path.stat().st_mtime_ns
+        self._seen = _fingerprint(path)
 
     @property
     def coordinator_id(self) -> str:
@@ -141,14 +141,26 @@ class DeviceStore:
         return gone
 
     def _reload(self) -> None:
-        mtime = self.path.stat().st_mtime_ns if self.path.exists() else None
-        if mtime is not None and mtime != self._mtime:
+        now = _fingerprint(self.path)
+        if now is not None and now != self._seen:
             self._data = _DeviceFile.model_validate_json(self.path.read_text(encoding="utf-8"))
-            self._mtime = mtime
+            self._seen = now
 
     def _save(self) -> None:
         write_private(self.path, self._data.model_dump_json(indent=1))
-        self._mtime = self.path.stat().st_mtime_ns
+        self._seen = _fingerprint(self.path)
+
+
+def _fingerprint(path: Path) -> tuple[int, int, int] | None:
+    """Changes whenever the file is saved again. The time alone isn't enough: on Windows two saves
+    in the same clock tick (about 16 ms) get the same time. Every save replaces the file, which
+    gives it a new file id.
+    """
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_ino, info.st_size, info.st_mtime_ns
 
 
 class Pairing(BaseModel):

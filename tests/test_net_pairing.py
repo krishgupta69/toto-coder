@@ -1,5 +1,6 @@
 """Where pairings are kept, on both sides, and the signatures that rest on them."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,9 @@ def test_the_device_list_survives_a_restart_and_sees_removals(tmp_path: Path) ->
 
     again = DeviceStore(path, "another name")
     other = DeviceStore(path, "omen")
+    before = path.stat().st_mtime_ns
     other.remove("phone")
+    os.utime(path, ns=(before, before))  # as if both saves fell in one clock tick, as on Windows
 
     assert again.coordinator_id == store.coordinator_id
     assert again.coordinator_name == "omen"
