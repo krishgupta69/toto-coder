@@ -119,6 +119,8 @@ def _apple_gpus(cpu_name: str, ram_gb: float) -> list[Gpu]:
 def _os_name() -> str:
     if platform.system() == "Darwin":
         return f"macOS {platform.mac_ver()[0]}"
+    if platform.system() == "Android":  # what Python 3.13 and later say in Termux
+        return f"Android {platform.android_ver().release}".strip()
     return f"{platform.system()} {platform.release()}"
 
 
@@ -127,6 +129,7 @@ def _cpu_name() -> str:
         "Windows": _windows_cpu_name,
         "Darwin": lambda: _run(["sysctl", "-n", "machdep.cpu.brand_string"]),
         "Linux": _linux_cpu_name,
+        "Android": _linux_cpu_name,
     }
     name = None
     try:

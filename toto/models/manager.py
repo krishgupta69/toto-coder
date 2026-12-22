@@ -76,7 +76,14 @@ class HuggingFaceFiles:
     def _hub() -> Any:
         # Read once, when the library is first imported, so it has to be set before that.
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
-        import huggingface_hub
+        try:
+            import huggingface_hub
+        except ImportError as error:
+            raise ModelManagerError(
+                "This device can't download from Hugging Face (huggingface-hub isn't installed, "
+                "as on Android). Use an Ollama model, or let `toto worker` take a model from the "
+                "coordinator."
+            ) from error
 
         return huggingface_hub
 

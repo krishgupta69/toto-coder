@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +11,13 @@ import httpx
 import pytest
 
 from toto.config import GgufModel, OllamaModel, TotoConfig
-from toto.models.manager import BYTES_PER_GB, ModelManager, ModelManagerError, make_client
+from toto.models.manager import (
+    BYTES_PER_GB,
+    HuggingFaceFiles,
+    ModelManager,
+    ModelManagerError,
+    make_client,
+)
 
 MB = 1000**2
 CONTENT = {name: name.encode() * MB for name in ("a", "b", "c")}  # 1 MB each
@@ -282,3 +289,12 @@ def test_make_client_sets_the_context_only_for_ollama() -> None:
 
     assert (one.model, one.context, one.thinking) == ("tiny", 4096, True)
     assert (a.model, a.context, a.thinking) == ("a", None, False)
+
+
+def test_without_the_hugging_face_library_the_error_says_what_to_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "huggingface_hub", None)  # importing it now fails
+
+    with pytest.raises(ModelManagerError, match="let `toto worker` take a model"):
+        HuggingFaceFiles().download(gguf("a"), tmp_path)

@@ -120,3 +120,14 @@ def test_scan_still_reports_when_nothing_can_be_detected(monkeypatch: pytest.Mon
 
     assert (report.cpu_cores, report.gpus) == (1, [])
     assert (report.recommended_role, report.recommended_model_size) == ("test-runner", "none")
+
+
+def test_a_phone_is_called_android_and_gets_its_cpu_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = SimpleNamespace(
+        system=lambda: "Android", android_ver=lambda: SimpleNamespace(release="16")
+    )
+    monkeypatch.setattr(hardware, "platform", fake)
+    monkeypatch.setattr(hardware, "_linux_cpu_name", lambda: "Phone CPU")
+
+    assert hardware._os_name() == "Android 16"
+    assert hardware._cpu_name() == "Phone CPU"
