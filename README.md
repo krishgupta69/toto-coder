@@ -128,6 +128,7 @@ Planned, roughly in this order:
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts and how a run flows through them
 - [docs/DECISIONS.md](docs/DECISIONS.md): every design decision, why, and what else was considered
 - [docs/MODELS.md](docs/MODELS.md): the models tested and how they did
+- [docs/RESULTS_FEATURES.md](docs/RESULTS_FEATURES.md): two features that didn't help, and the numbers that show it
 - [CHANGELOG.md](CHANGELOG.md): what changed
 
 To work on TOTO itself, run `git config core.hooksPath .githooks` once, then `uv run pytest`. The tests need no model and no GPU. `index.html` is the project's landing page: one static file with no build step.

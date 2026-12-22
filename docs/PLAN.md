@@ -86,7 +86,7 @@ So far (2026-12-21): two worker processes on one computer finish a 4-job run aft
 
 Done when: `toto bench` runs with specialists on, and the results table shows the before and after.
 
-Result (2026-12-22): neither the specialist profiles nor the PR agent helped, so both stay off by default (docs/RESULTS.md, D46).
+Result (2026-12-22): neither the specialist profiles nor the PR agent helped, so both stay off by default (docs/RESULTS_FEATURES.md, D46).
 
 ## Day 7: Ship v0.1
 

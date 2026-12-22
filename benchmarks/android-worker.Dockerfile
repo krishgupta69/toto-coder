@@ -34,8 +34,10 @@ context = 8192
 TOML
 COPY --chown=1000:1000 <<'SH' start.sh
 # The model server and the worker, like the two Termux sessions on a phone.
-# Without OLLAMA_NO_CLOUD, Ollama also contacts ollama.com by itself.
-OLLAMA_NO_CLOUD=1 ollama serve >ollama.log 2>&1 &
+# Without OLLAMA_NO_CLOUD, Ollama also contacts ollama.com by itself. A phone has its own list of
+# certificate authorities, which Ollama needs for downloads; this image only has Termux's.
+export OLLAMA_NO_CLOUD=1 SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
+ollama serve >ollama.log 2>&1 &
 until ollama list >/dev/null 2>&1; do sleep 1; done
 ollama show granite4.2:3b >/dev/null 2>&1 || ollama pull granite4.2:3b
 . .venv/bin/activate
