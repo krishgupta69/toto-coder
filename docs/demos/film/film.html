@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Archivo Black';font-weight:400;src:url(fonts/archivo-black-400-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:500;src:url(fonts/jetbrains-mono-latin-500-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body,#root{width:1080px;height:1920px;overflow:hidden;background:#010503}
+#root{position:relative}
+#c{position:absolute;left:0;top:0;width:1080px;height:1920px;display:block}
+#gl{position:absolute;left:0;top:0;width:1080px;height:1920px;visibility:hidden}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+<canvas id="gl" width="1080" height="1920"></canvas>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>window.FILM = { time: __TIME__ }; window.streetReady = new Promise((done) => { window.streetDone = done; });</script>
+<script type="module">
+__STREET__
+</script>
+<script src="vendor/gsap.min.js"></script>
+<script type="module">
+// TOTO Coder: a printed comic that turns out to be code. Everything is drawn from the time t alone, so any frame can be
+// rendered on its own. Comic ink is the world as it looks. Phosphor green is only ever one thing: code you can see.
+const SPEC = __SPEC__, { BEAT, BAR, DUR, scenes: S, at: AT, say: SAY, snap: SNAP, events: EV } = window.FILM.time;
+await Promise.all([document.fonts.load('400 100px "Archivo Black"'), document.fonts.load('500 40px "JetBrains Mono"')]);
+const W = 1080, H = 1920, cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const BIG = '"Archivo Black"', MONO = '"JetBrains Mono","Yu Gothic","MS Gothic","Nirmala UI",monospace';
+const GREEN = '#2dff7f', PALE = '#dcffe9', DIM = '#1a9a52', BLACK = '#010503';
+const INK = '#0b1514', PAPER = '#dff2d8', GLASS = '#03120c', AMBER = '#ffb84a', RED = '#d3342f', GOLD = '#eab33a', BLUE = '#2f78b8', TEAL = '#1b5653', SEA = '#86b096', NIGHT = '#04140f', SKIN = '#d39a6c';
+
+// ---- small helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const out3 = x => 1 - Math.pow(1 - clamp(x), 3);
+const in3 = x => Math.pow(clamp(x), 3);
+const io = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x * x * x + 1.7 * x * x; };
+const lerp = (a, b, k) => a + (b - a) * k;
+const hash = (a, b = 0, c = 0) => {
+  let h = Math.imul(a + 374761393, 668265263) ^ Math.imul(b + 1274126177, 2246822519) ^ Math.imul(c + 144665, 3266489917);
+  h = Math.imul(h ^ h >>> 15, 2246822519); h = Math.imul(h ^ h >>> 13, 3266489917);
+  return ((h ^ h >>> 16) >>> 0) / 4294967296;
+};
+const layer = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+// ---- the falling code: half-width katakana, Devanagari and digits
+const GLYPHS = [...'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜ', ...'अआइउएकखगघचछजटडतदनपबमयरलवशसह', ...'0123456789<>{}=+*:'];
+const NG = GLYPHS.length, LV = 12;
+function atlas(cell, from, to, soft = 0) {
+  const a = layer(NG * cell, LV * cell), g = a.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `500 ${Math.round(cell * .92)}px ${MONO}`;
+  for (let l = 0; l < LV; l++) {
+    const k = l / (LV - 1), w = clamp((k - .72) / .28), mix = i => Math.round(lerp(from[i] * (.12 + 1.05 * Math.min(1, k * 1.25)), to[i], w));
+    g.fillStyle = `rgb(${clamp(mix(0), 0, 255)},${clamp(mix(1), 0, 255)},${clamp(mix(2), 0, 255)})`;
+    for (let i = 0; i < NG; i++) g.fillText(GLYPHS[i], (i + .5) * cell, (l + .53) * cell);
+  }
+  if (!soft) return a;                        // blur the whole sheet once: per letter it needs 20 GB
+  const b = layer(a.width, a.height), q = b.getContext('2d'); q.filter = `blur(${soft}px)`; q.drawImage(a, 0, 0); return b;
+}
+const G0 = [20, 225, 100], G1 = [226, 255, 238], R0 = [255, 40, 60], R1 = [255, 225, 225];
+function rainLayer(cell, seed, o) {
+  const cols = Math.ceil(W / cell), rows = Math.ceil(H / cell), drops = [];
+  for (let c = 0; c < cols; c++) for (let d = 0; d < o.per; d++) {
+    if (hash(c, d, seed) > o.fill) continue;
+    const len = Math.round(lerp(o.len[0], o.len[1], hash(c, d, seed + 1))), period = rows + len + Math.round(hash(c, d, seed + 2) * rows * .5);
+    const turns = Math.max(1, Math.round(lerp(o.speed[0], o.speed[1], hash(c, d, seed + 3)) * DUR / period));
+    drops.push({ c, len, period, v: turns * period / DUR, off: hash(c, d, seed + 4) * period });   // whole turns: the rain loops
+  }
+  return { cell, cols, rows, drops, seed, green: atlas(cell, G0, G1, o.soft), red: atlas(cell, R0, R1, o.soft), b: new Float32Array(cols * rows) };
+}
+const BACK = rainLayer(16, 11, { per: 1, fill: .9, len: [10, 30], speed: [10, 20] });
+const MAIN = rainLayer(24, 23, { per: 2, fill: .72, len: [12, 34], speed: [16, 36] });
+const NEAR = rainLayer(72, 37, { per: 1, fill: .42, len: [5, 9], speed: [14, 22], soft: 5 });
+
+function masked(draw) {                       // a shape as rain cells: 0..1 per cell of the main layer
+  const c = layer(MAIN.cols, MAIN.rows), g = c.getContext('2d');
+  g.scale(1 / MAIN.cell, 1 / MAIN.cell); g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round'; draw(g);
+  const d = g.getImageData(0, 0, MAIN.cols, MAIN.rows).data, m = new Float32Array(MAIN.cols * MAIN.rows);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] / 255;
+  return m;
+}
+// o: k brightness, mask + mk strength + grow 0..1 (falls in from the top), calm [{x,y,w,h,k}], red, up
+function rain(L, t, o = {}) {
+  const { cell, cols, rows, drops, b, seed } = L; b.fill(0);
+  for (const d of drops) {
+    const head = (d.off + d.v * t) % d.period;
+    for (let i = 0; i < d.len; i++) {
+      let r = Math.floor(head) - i; if (r < 0 || r >= rows) continue;
+      if (o.up) r = rows - 1 - r;
+      const v = i === 0 ? 1 : .74 * Math.pow(1 - i / d.len, 1.3), j = r * cols + d.c; if (v > b[j]) b[j] = v;
+    }
+  }
+  const img = o.red ? L.red : L.green, k = o.k ?? 1;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c; let v = b[i] * k, still = 0;
+    if (o.calm) for (const q of o.calm) {
+      const dx = Math.max(0, Math.abs((c + .5) * cell - q.x) - q.w / 2), dy = Math.max(0, Math.abs((r + .5) * cell - q.y) - q.h / 2);
+      v *= 1 - q.k * Math.exp(-(dx * dx + dy * dy) / 9000);
+    }
+    if (o.mask) {
+      const m = o.mask[i], on = clamp((o.grow ?? 1) * 1.35 * rows - r - 9 * hash(c, 5, seed), 0, 5) / 5 * o.mk;
+      v = v * (1 - .55 * on * (1 - m)) * (1 - m * on) + m * on * (.62 + .3 * hash(c, r, Math.floor(t * 8 + hash(c, r) * 8))); still = m * on;
+    }
+    if (v < .035) continue;
+    const rate = still > .3 ? 1.6 : 5, gi = Math.floor(hash(c, r + seed, Math.floor(t * rate + hash(c, r, 7) * 9)) * NG);
+    ctx.drawImage(img, gi * cell, Math.min(LV - 1, Math.floor(v * LV)) * cell, cell, cell, c * cell, r * cell, cell, cell);
+  }
+}
+
+// ---- text that decodes: every letter starts as code and settles
+function fit(s, font, max, wide) { ctx.font = `400 100px ${font}`; return Math.min(max, wide / ctx.measureText(s).width * 100); }
+function decode(s, x, y, size, t, t0, o = {}) {
+  if (t < t0) return;
+  const font = o.font || BIG, weight = font === BIG ? 400 : 500; ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const w = ctx.measureText(s).width, x0 = o.left ? x : x - w / 2, st = o.stag ?? .022;
+  const gone = o.end ? seg(t, o.end, o.end + .3) : 0; if (gone >= 1) { ctx.restore(); return; }
+  ctx.shadowColor = o.glow || 'rgba(34,255,122,.75)'; ctx.shadowBlur = o.blur ?? size * .22;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === ' ') continue;
+    const a = t - t0 - i * st; if (a < 0) continue;
+    const cx = x0 + ctx.measureText(s.slice(0, i)).width, cw = ctx.measureText(s[i]).width;
+    const rise = gone ? -in3(clamp(gone * 1.6 - hash(i, 3) * .6)) * 900 : 0; ctx.globalAlpha = (o.a ?? 1) * (gone ? 1 - gone * .8 : 1);
+    if (a < .17 || (gone > .12 && o.fly)) {
+      ctx.fillStyle = GREEN; ctx.font = `500 ${size * .8}px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(GLYPHS[Math.floor(hash(i, Math.floor(t * 24), size | 0) * NG)], cx + cw / 2, y + rise);
+      ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = 'left';
+    } else { ctx.fillStyle = a < .26 ? '#fff' : (o.color || PALE); ctx.fillText(s[i], cx, y + rise); }
+  }
+  ctx.restore();
+}
+function lines(list, y, t, t0, o = {}) {      // stacked big lines, all the same size
+  const size = Math.min(...list.map(s => fit(s, BIG, o.max || 190, 880))), gap = size * 1.04;
+  list.forEach((s, i) => decode(s, 540, y + (i - (list.length - 1) / 2) * gap, size, t, t0 + i * (o.step ?? .16), o));
+}
+function type(s, x, y, size, t, t0, cps, o = {}) {      // terminal typing with a cursor
+  const n = Math.floor(clamp((t - t0) * cps, 0, s.length)); ctx.save();
+  ctx.font = `500 ${size}px ${MONO}`; ctx.textBaseline = 'middle'; ctx.fillStyle = o.color || PALE; ctx.shadowColor = 'rgba(34,255,122,.7)'; ctx.shadowBlur = size * .3;
+  ctx.fillText(s.slice(0, n), x, y);
+  if (o.cursor !== false && (n < s.length || Math.floor(t / BEAT * 2) % 2 === 0)) { ctx.fillStyle = GREEN; ctx.fillRect(x + ctx.measureText(s.slice(0, n)).width + size * .12, y - size * .5, size * .55, size); }
+  ctx.restore();
+}
+function box(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function label(s, x, y, size, color, o = {}) {
+  ctx.save(); ctx.globalAlpha *= o.a ?? 1; ctx.font = `500 ${size}px ${MONO}`; ctx.textAlign = o.left ? 'left' : 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = o.blur ?? 14; ctx.fillText(s, x, y); ctx.restore();
+}
+
+// ---- shapes the rain can build
+const M = {
+  form: masked(g => { g.lineWidth = 26; g.strokeRect(250, 340, 580, 560); for (const y of [450, 580]) g.fillRect(340, y, 400, 62); g.fillRect(430, 730, 220, 90); }),
+  bug: masked(g => { g.beginPath(); g.ellipse(540, 660, 150, 210, 0, 0, 7); g.fill(); g.beginPath(); g.arc(540, 420, 92, 0, 7); g.fill(); g.lineWidth = 34;
+    for (const s of [-1, 1]) for (const [a, b] of [[560, 470], [670, 670], [780, 890]]) { g.beginPath(); g.moveTo(540 + s * 130, a); g.lineTo(540 + s * 290, b); g.stroke(); }
+    g.globalCompositeOperation = 'destination-out'; g.fillRect(526, 500, 28, 380); }),
+  check: masked(g => { g.lineWidth = 105; g.beginPath(); g.moveTo(280, 630); g.lineTo(470, 820); g.lineTo(810, 420); g.stroke(); }),
+  swap: masked(g => { g.lineWidth = 58; for (const [y, s] of [[500, 1], [760, -1]]) { g.beginPath(); g.moveTo(540 - s * 270, y); g.lineTo(540 + s * 270, y); g.moveTo(540 + s * 150, y - 100); g.lineTo(540 + s * 270, y); g.lineTo(540 + s * 150, y + 100); g.stroke(); } }),
+  zero: masked(g => { g.font = `400 860px ${BIG}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('0', 540, 760); }),
+  toto: masked(g => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `400 100px ${BIG}`; const s = 960 / g.measureText('TOTO').width * 100; g.font = `400 ${s}px ${BIG}`; g.fillText('TOTO', 540, 760); }),
+};
+
+// ---- the pen: shapes with an ink line, dots for shade, paper strips for words
+const path = (p) => { ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+function draw(make, fill, lw = 8) { make(); ctx.lineJoin = ctx.lineCap = 'round'; if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (lw) { ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.stroke(); } }
+const poly = (p, fill, lw) => draw(() => path(p), fill, lw), oval = (x, y, rx, ry, fill, lw, rot = 0) => draw(() => { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, 7); }, fill, lw);
+// dots over the shape made by make(): big at (x0, y0), gone at (x1, y1). b is the box they may fill
+function dots(make, color, x0, y0, x1, y1, b, cell = 17) {
+  ctx.save(); make(); ctx.clip(); ctx.fillStyle = color; ctx.beginPath(); const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy, [bx, by, bw, bh] = b;
+  for (let r = Math.floor(by / cell * 1.414) - 1; r * cell * .707 < by + bh + cell; r++) for (let c = 0; c * cell * 1.414 < bw + cell * 2; c++) { const x = bx + (c + (r & 1) / 2) * cell * 1.414, y = r * cell * .707, k = clamp(1 - ((x - x0) * dx + (y - y0) * dy) / L); if (k > .03) { const q = cell * .72 * Math.sqrt(k); ctx.moveTo(x + q, y); ctx.arc(x, y, q, 0, 7); } }
+  ctx.fill(); ctx.restore();
+}
+function rays(x, y, n, a, b, turn = 0, R = 2400) { ctx.fillStyle = a; ctx.fillRect(-200, -200, W + 400, H + 400); ctx.fillStyle = b; ctx.beginPath(); for (let i = 0; i < n; i++) { const q = turn + i * 6.28318 / n; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(q) * R, y + Math.sin(q) * R); ctx.lineTo(x + Math.cos(q + 3.14159 / n) * R, y + Math.sin(q + 3.14159 / n) * R); ctx.closePath(); } ctx.fill(); }
+const star = (x, y, r0, r1, n, seed = 1, rot = 0) => [...Array(n * 2)].map((_, i) => { const a = rot + i * Math.PI / n, r = i % 2 ? r0 : r1 * (.82 + .3 * hash(i, seed)); return [x + Math.cos(a) * r, y + Math.sin(a) * r * .86]; });
+function word(s, x, y, size, k, o = {}) {       // a sound word that slams in
+  if (k <= 0) return; ctx.save(); ctx.translate(x, y); ctx.rotate(o.tilt ?? -.12); const z = lerp(2.1, 1, out3(k * 2.4)); ctx.scale(z, z); ctx.globalAlpha = clamp(k * 8);
+  if (o.burst !== false) { poly(star(14, 16, size * 1.35, size * 2.0, 13, 4), INK, 0); const edge = o.color || GREEN; ctx.shadowColor = edge; ctx.shadowBlur = 40; path(star(0, 0, size * 1.35, size * 2.0, 13, 4)); ctx.fillStyle = o.bg || GLASS; ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 10; ctx.lineJoin = 'miter'; ctx.stroke(); ctx.shadowBlur = 0; }
+  ctx.font = `400 ${size}px ${BIG}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = size * .2; ctx.strokeStyle = INK; ctx.strokeText(s, size * .05, size * .06); ctx.shadowColor = o.color || GREEN; ctx.shadowBlur = 26; ctx.fillStyle = o.color || PALE; ctx.fillText(s, 0, 0); ctx.restore();
+}
+const ctxWide = (p, size, font) => { const f = ctx.font; ctx.font = `400 ${size}px ${font || BIG}`; const w = ctx.measureText(p).width; ctx.font = f; return w; };
+// a strip of dark glass (or of paper, with bg) with words on it. o: bg, fg, tilt, size, shadow, upto (how many letters show)
+function strip(rows, x, y, o = {}) {
+  const size = o.size || 62, gap = size * 1.12, px = size * .42, py = size * .30; ctx.save(); ctx.translate(x, y); ctx.rotate(o.tilt || 0); ctx.scale(o.k ?? 1, o.k ?? 1); ctx.font = `400 ${size}px ${o.font || BIG}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const w = Math.max(...rows.map((r) => ctx.measureText(r).width)) + px * 2, h = rows.length * gap + py * 2; const dark = !o.bg, edge = o.edge || (dark ? GREEN : INK), fg = o.fg || (dark ? PALE : INK); if (dark) { ctx.fillStyle = edge; ctx.globalAlpha = .28; ctx.fillRect(-w / 2 + 13, -h / 2 + 13, w, h); ctx.globalAlpha = 1; } else { ctx.fillStyle = o.shadow || INK; ctx.fillRect(-w / 2 + 9, -h / 2 + 9, w, h); } ctx.fillStyle = o.bg || GLASS; ctx.fillRect(-w / 2, -h / 2, w, h); if (dark) { ctx.shadowColor = edge; ctx.shadowBlur = 22; } ctx.strokeStyle = edge; ctx.lineWidth = dark ? 5 : 7; ctx.lineJoin = 'miter'; ctx.strokeRect(-w / 2, -h / 2, w, h); ctx.shadowBlur = 0;
+  if (o.tail) { ctx.beginPath(); const tx = clamp(o.tail[0] - x, -w / 2 + 60, w / 2 - 60); ctx.moveTo(tx - 26, -h / 2 + 5); ctx.lineTo(tx + clamp((o.tail[0] - x - tx) * .3, -40, 40), -h / 2 - 58); ctx.lineTo(tx + 26, -h / 2 + 5); ctx.fillStyle = o.bg || GLASS; ctx.fill(); ctx.lineWidth = dark ? 5 : 7; ctx.stroke(); ctx.fillRect(tx - 23, -h / 2 + 3, 46, 9); }
+  let n = 0; ctx.fillStyle = fg; rows.forEach((r, j) => { let lx = -ctx.measureText(r).width / 2; const ly = -h / 2 + py + gap * (j + .54); for (const p of r.split(' ')) { const k = o.upto === undefined ? 1 : clamp((o.upto - n) / 2.2 + .4); if (k > 0) { if (dark) { ctx.shadowColor = edge; ctx.shadowBlur = size * .28; } if (k < .95) { ctx.save(); ctx.font = `500 ${size * .82}px ${MONO}`; ctx.fillStyle = edge; ctx.textAlign = 'center'; [...p].forEach((_, q) => ctx.fillText(GLYPHS[Math.floor(hash(q + n, Math.floor(o.upto * 9), size | 0) * NG)], lx + (q + .5) * ctxWide(p, size, o.font) / p.length, ly)); ctx.restore(); } else ctx.fillText(p, lx, ly); ctx.shadowBlur = 0; } n += p.length + 1; lx += ctx.measureText(p + ' ').width; } }); ctx.restore(); return [w, h];
+}
+function wrap(s, size, wide) {                  // one row if it fits, else the two or three most even rows
+  ctx.font = `400 ${size}px ${BIG}`; const w = (a) => ctx.measureText(a.join(' ')).width, all = s.split(' '); if (w(all) <= wide) return [s];
+  const cut = (a, n) => { if (n === 1) return [[a]]; const r = []; for (let k = 1; k <= a.length - n + 1; k++) for (const rest of cut(a.slice(k), n - 1)) r.push([a.slice(0, k), ...rest]); return r; };
+  for (const n of [2, 3]) { const best = cut(all, n).map((r) => [Math.max(...r.map(w)), r]).sort((x, y) => x[0] - y[0])[0]; if (best[0] <= wide || n === 3) return best[1].map((r) => r.join(' ')); }
+}
+// a long line is shown in parts, cut where the speaker pauses: [first letter, words]
+const BREAK = { duo: ['Two companies take eighty-six percent ', 'of what businesses pay for AI models.'] };      // where a long line changes caption
+const PARTS = Object.fromEntries(Object.entries(SAY).map(([n, { text }]) => { const out = []; let at = 0; for (const p of BREAK[n] || text.match(/[^.,?!]+[.,?!]+\s*/g)) { const last = out.at(-1); if (last && !BREAK[n] && (last[1] + p).trim().length <= 44) last[1] += p; else out.push([at, p]); at += p.length; } return [n, out.map(([i, p]) => [i, p.trim()])]; }));
+// how many letters have been said at time t: the voice's own loudness moves the count, so it waits in the pauses
+const HEARD = Object.fromEntries(Object.entries(SAY).map(([n, v]) => { let s = 0; const a = v.loud.map((x) => s += x > .10 ? .35 + x * .3 : .03); return [n, a.map((x) => x / s)]; }));
+const said = (n, t) => { const a = HEARD[n], i = (t - AT[n] + .05) * 30; return SAY[n].text.length * (i < 0 ? 0 : i >= a.length - 1 ? 1 : lerp(a[i | 0], a[(i | 0) + 1], i % 1)) + 1; };
+const names = Object.keys(SAY).sort((a, b) => AT[a] - AT[b]);
+function speech(t, o = {}) {
+  const n = names.findLast((k) => t >= AT[k] - .04); if (!n || AT[n] < Object.values(S).findLast((x) => t >= x) - .05) return; const end = AT[n] + SAY[n].s, next = AT[names[names.indexOf(n) + 1]] ?? DUR; if (t > Math.min(end + .55, next - .04)) return;
+  const i = names.indexOf(n), who = SAY[n].who === 'student' ? 1 : 0, heard = said(n, t), [from, text] = PARTS[n].findLast((p) => heard > p[0] + .2) || PARTS[n][0], first = wrap(text, 66, 860), size = first.length > 2 ? 56 : 66, rows = size < 66 ? wrap(text, 56, 860) : first, k = from ? 1 : back(seg(t, AT[n] - .04, AT[n] + .12)); let tail = null; if (o.heads) { const h = street.head(who); if (h && h[1] < 1200 && h[0] > -150 && h[0] < 1230) tail = h; }
+  strip(rows, 540, o.y || 1345, { size, tilt: (i % 2 ? 1 : -1) * .014, edge: who ? AMBER : GREEN, fg: who ? '#ffe2b0' : PALE, upto: heard - from, k, tail });
+}
+
+// ---- scenes. Each gets the time in the film
+const street = await window.streetReady;
+const CODE = [...GLYPHS], glyph = (i, t, r = 3) => CODE[Math.floor(hash(i, Math.floor(t * r + hash(i, 5) * 9)) * NG)];
+const inside = (p, body) => { ctx.save(); path(p); ctx.clip(); body(); ctx.restore(); poly(p, null, 12); };
+const paper = (() => { const c = layer(270, 480), g = c.getContext('2d'), d = g.createImageData(270, 480); for (let i = 0; i < d.data.length; i += 4) { const v = 236 + 19 * hash(i, 3); d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; })();
+const grain = () => { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(paper, 0, 0, W, H); ctx.restore(); };
+function solid(m, k, grow = 1) { const c = MAIN.cell; ctx.fillStyle = `rgba(45,255,127,${k})`; for (let i = 0; i < m.length; i++) { const r = Math.floor(i / MAIN.cols); if (m[i] > .4 && r < grow * 1.35 * MAIN.rows) ctx.fillRect(i % MAIN.cols * c, r * c, c + .5, c + .5); } }      // a glow behind letters of code
+function night(t, k = .5, o = {}) { rays(540, o.y || 760, 16, '#020d09', '#04170f', t * .05); rain(BACK, t, { k: k * .7 }); if (o.mask) solid(o.mask, .30, o.grow); rain(MAIN, t, { k, ...o }); }
+function limb(p, w, c) { for (const [q, s] of [[w + 14, INK], [w, c]]) { ctx.strokeStyle = s; ctx.lineWidth = q; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); } }
+function fluff(x, y, s, fill = '#fbf5df', shade = SEA) {      // a cloud
+  const B = [[-250, 30, 95], [-140, -40, 120], [10, -85, 150], [150, -35, 125], [250, 35, 90], [120, 50, 110], [-110, 55, 110], [0, 50, 120]], all = (g) => { ctx.beginPath(); for (const [a, b, r] of B) { ctx.moveTo(x + (a + r + g) * s, y + b * s); ctx.arc(x + a * s, y + b * s, (r + g) * s, 0, 7); } };
+  all(8 / s); ctx.fillStyle = INK; ctx.fill(); all(0); ctx.fillStyle = fill; ctx.fill(); dots(() => all(0), shade, x + 60 * s, y + 190 * s, x - 40 * s, y - 60 * s, [x - 360 * s, y - 250 * s, 720 * s, 440 * s], 18);
+}
+// a tiny coder. o: hat 0 helmet, 1 beret, 2 knit cap; body colour; arms 'type' | 'up' | 'down'; out: asleep
+function bot(x, y, s, t, o = {}) {
+  const i = o.hat || 0, c = [GOLD, RED, BLUE][i], up = o.arms === 'up', hop = up ? Math.abs(Math.sin(t * 9 + i)) * 26 : 0, tilt = o.out ? .5 : up ? Math.sin(t * 9 + i) * .08 : Math.sin(t * 3 + i * 2) * .03; ctx.save(); ctx.translate(x, y - hop * s); ctx.scale(s, s); ctx.rotate(tilt);
+  const w = (k) => Math.sin(t * 26 + k * 3 + i) * 9; for (const d of [-1, 1]) limb([[d * 20, -30], [d * 24, -6], [d * 24, 6]], 17, '#33454c');
+  draw(() => { ctx.beginPath(); ctx.roundRect(-38, -92, 76, 70, 18); }, c, 8); dots(() => { ctx.beginPath(); ctx.roundRect(-38, -92, 76, 70, 18); }, 'rgba(11,21,20,.45)', 40, -40, -10, -70, [-40, -95, 80, 76], 11);
+  for (const d of [-1, 1]) limb(up ? [[d * 36, -74], [d * 62, -104], [d * 58, -146]] : o.out ? [[d * 36, -74], [d * 52, -44], [d * 46, -18]] : [[d * 36, -74], [d * 54, -48], [d * 30, -34 + w(d)]], 15, c);
+  const hy = -146; draw(() => { ctx.beginPath(); ctx.roundRect(-62, hy - 46, 124, 98, 34); }, PAPER, 8); dots(() => { ctx.beginPath(); ctx.roundRect(-62, hy - 46, 124, 98, 34); }, 'rgba(27,86,83,.55)', 60, hy + 50, 0, hy, [-64, hy - 48, 130, 104], 12);
+  draw(() => { ctx.beginPath(); ctx.roundRect(-46, hy - 20, 92, 46, 20); }, '#07201a', 6); ctx.fillStyle = o.out ? '#3c6656' : GREEN; const blink = (t * .6 + i * .37) % 1 < .05;
+  for (const d of [-1, 1]) if (o.out) { ctx.strokeStyle = '#5e8f7c'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(d * 20 - 8, hy - 5); ctx.lineTo(d * 20 + 8, hy + 11); ctx.moveTo(d * 20 + 8, hy - 5); ctx.lineTo(d * 20 - 8, hy + 11); ctx.stroke(); } else if (up) { ctx.strokeStyle = GREEN; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(d * 20, hy + 8, 10, 3.4, 6.0); ctx.stroke(); } else ctx.fillRect(d * 20 - 7, hy - (blink ? 0 : 9), 14, blink ? 5 : 24);
+  if (i === 0) { draw(() => { ctx.beginPath(); ctx.arc(0, hy - 34, 56, Math.PI, 0); ctx.closePath(); }, GOLD, 8); draw(() => { ctx.beginPath(); ctx.roundRect(-74, hy - 42, 148, 17, 8); }, GOLD, 7); poly([[-9, hy - 92], [9, hy - 92], [9, hy - 44], [-9, hy - 44]], PAPER, 5); }
+  else if (i === 1) { oval(8, hy - 50, 72, 27, RED, 8, -.12); limb([[2, hy - 78], [6, hy - 92]], 6, RED); }
+  else { draw(() => { ctx.beginPath(); ctx.moveTo(-60, hy - 28); ctx.quadraticCurveTo(-52, hy - 106, 0, hy - 106); ctx.quadraticCurveTo(52, hy - 106, 60, hy - 28); ctx.closePath(); }, BLUE, 8); draw(() => { ctx.beginPath(); ctx.roundRect(-66, hy - 44, 132, 24, 11); }, PAPER, 7); oval(0, hy - 112, 17, 17, PAPER, 7); }
+  if (o.out) { ctx.fillStyle = INK; ctx.font = `400 34px ${BIG}`; for (let k = 0; k < 3; k++) { const q = (t * .7 + k / 3) % 1; ctx.globalAlpha = 1 - q; ctx.fillText('z', 58 + q * 40 + k * 8, hy - 50 - q * 80); } } ctx.restore();
+}
+const slam = (k, x, y, body) => { if (k <= 0) return; const z = lerp(1.28, 1, out3(k)); ctx.save(); ctx.globalAlpha = clamp(k * 5); ctx.translate(x, y); ctx.scale(z, z); ctx.translate(-x, -y); body(); ctx.restore(); };
+
+function grade(k, mul = '#c4f0cf') { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'color'; ctx.fillStyle = `rgba(40,150,84,${k})`; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mul; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+function eyelight(t) { grade(.66, '#5b9c72'); { const e = ctx.createRadialGradient(540, 780, 300, 540, 780, 1150); e.addColorStop(0, 'rgba(0,10,5,0)'); e.addColorStop(1, 'rgba(0,10,5,.86)'); ctx.fillStyle = e; ctx.fillRect(-300, -300, W + 600, H + 600); } ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .5; rain(NEAR, t, { k: .7 }); ctx.globalAlpha = .55; rain(MAIN, t, { k: .5, calm: [{ x: 540, y: 800, w: 900, h: 420, k: .92 }] }); ctx.restore(); }
+// 1. an eye opens, and there is code in it. The film ends by closing it again, so it loops
+function lid(open, t) {
+  const cx = 540, cy = 800, hw = 430, a = 250 * open, b = 150 * open, eye = () => { ctx.beginPath(); ctx.moveTo(cx - hw, cy + 30); ctx.quadraticCurveTo(cx - 60, cy + 30 - a * 2.1, cx + hw, cy - 20); ctx.quadraticCurveTo(cx + 40, cy + 30 + b * 2.0, cx - hw, cy + 30); ctx.closePath(); };
+  ctx.fillStyle = SKIN; ctx.fillRect(-300, -300, W + 600, H + 600); const all = () => { ctx.beginPath(); ctx.rect(-300, -300, W + 600, H + 600); }; dots(all, '#8f5a3c', 1080, 1500, 420, 620, [-300, -300, W + 600, H + 600], 22); dots(all, '#8f5a3c', 0, -60, 300, 420, [-300, -300, 1200, 900], 22);
+  draw(() => { ctx.beginPath(); ctx.moveTo(60, 420 - 40 * open); ctx.quadraticCurveTo(420, 180 - 60 * open, 1000, 330 - 40 * open); ctx.quadraticCurveTo(980, 400 - 40 * open, 940, 440 - 40 * open); ctx.quadraticCurveTo(480, 330 - 50 * open, 110, 500 - 40 * open); ctx.closePath(); }, '#4a2c28', 11);
+  ctx.save(); eye(); ctx.clip(); ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, W, H); oval(cx + 10, cy, 262, 262, '#0a2c24', 13); ctx.save(); ctx.beginPath(); ctx.arc(cx + 10, cy, 250, 0, 7); ctx.clip(); ctx.font = `500 34px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let c = 0; c < 17; c++) for (let r = 0; r < 14; r++) { const run = ((r + hash(c, 2) * 20 - t * (7 + 6 * hash(c, 3))) % 15 + 15) % 15 / 15; ctx.fillStyle = run > .93 ? '#eafff1' : `rgba(45,255,127,${.15 + .85 * Math.pow(run, 2)})`; ctx.fillText(glyph(c * 31 + r, t, 5), cx - 240 + c * 31, cy - 250 + r * 38); } ctx.restore();
+  oval(cx + 10, cy, 104, 104, INK, 0); poly([[cx - 110, cy - 150], [cx - 20, cy - 172], [cx - 40, cy - 92], [cx - 122, cy - 74]], '#ffffff', 0); dots(eye, 'rgba(27,86,83,.55)', cx, cy - 270, cx, cy - 40, [cx - hw, cy - 300, hw * 2, 520], 18); ctx.restore();
+  eye(); ctx.strokeStyle = INK; ctx.lineWidth = 12; ctx.stroke(); ctx.beginPath(); ctx.moveTo(cx - hw - 20, cy + 40); ctx.quadraticCurveTo(cx - 60, cy + 30 - a * 2.1, cx + hw + 14, cy - 24); ctx.lineWidth = 34; ctx.stroke();
+  for (let i = 0; i < 9; i++) { const q = .12 + i * .1, x = (1 - q) * (1 - q) * (cx - hw) + 2 * (1 - q) * q * (cx - 60) + q * q * (cx + hw), y = (1 - q) * (1 - q) * (cy + 30) + 2 * (1 - q) * q * (cy + 30 - a * 2.1) + q * q * (cy - 20), d = lerp(1, -1, open); poly([[x - 16, y], [x + 16, y], [x + (q - .5) * 150, y + d * (84 - 60 * Math.abs(q - .5))]], INK, 6); }
+  ctx.strokeStyle = '#8f5a3c'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(cx - 330, cy - 110 * open - 60); ctx.quadraticCurveTo(cx - 40, cy - 60 - 330 * open, cx + 370, cy - 90 - 60 * open); ctx.stroke();
+}
+function hook(t) {
+  const open = clamp(back(seg(t, .52, .84))) * (1 - .75 * Math.exp(-Math.pow((t - 1.12) / .06, 2))), z = 1 + .05 * t + 9 * in3(seg(t, 1.5, 1.875)); ctx.save(); ctx.translate(550, 800); ctx.scale(z, z); ctx.translate(-550, -800); lid(open, t); ctx.restore(); eyelight(t); if (t < 1.6) speech(t, { y: 1300 });
+}
+
+// 2a. two companies take 86% of what businesses pay for AI models. Source in README.md: 55% and 31%, everyone else 14%
+function watcher(ex, ey, s, open, lx, ly) { fluff(ex, ey, s, '#a9c4ae', '#1c4a38'); oval(ex, ey - 6 * s, 118 * s, 82 * s * open, '#fffaf0', 9); ctx.save(); ctx.beginPath(); ctx.ellipse(ex, ey - 6 * s, 114 * s, 78 * s * open, 0, 0, 7); ctx.clip(); const px = ex + lx * 46 * s, py = ey + ly * 30 * s; oval(px, py, 54 * s, 54 * s, RED, 7); oval(px, py, 24 * s, 24 * s, INK, 0); oval(px - 15 * s, py - 18 * s, 10 * s, 10 * s, '#fff', 0); ctx.restore(); }
+function giant(x, base, s, lx, open, ly = .55) {            // a suit with a cloud for a head
+  const q = (p) => p.map(([a, b]) => [x + a * s, base + b * s]), body = q([[-96, -330], [96, -330], [214, -268], [262, 40], [-262, 40], [-214, -268]]);
+  ctx.save(); ctx.shadowColor = GREEN; ctx.shadowBlur = 34; path(body); ctx.fillStyle = '#17201e'; ctx.fill(); ctx.restore(); poly(body, '#17201e', 11); dots(() => path(body), '#050b09', x + 260 * s, base + 60, x - 120 * s, base - 300 * s, [x - 270 * s, base - 340 * s, 540 * s, 390 * s], 17);
+  poly(q([[-62, -332], [62, -332], [0, -120]]), PAPER, 7); poly(q([[-20, -326], [20, -326], [30, -190], [0, -140], [-30, -190]]), RED, 6); poly(q([[-96, -332], [-58, -332], [0, -112], [-34, -92], [-120, -226]]), '#26322f', 7); poly(q([[96, -332], [58, -332], [0, -112], [34, -92], [120, -226]]), '#26322f', 7);
+  watcher(x, base - 405 * s, .66 * s, open, lx, ly);
+}
+function duo(t) {
+  const a = t - AT.duo, up = out3(seg(a, -.1, .55)), k = io(seg(t, EV.take, EV.take + 1.15)), n = Math.round(86 * k); night(t, .5, { y: 640 }); rays(540, 640, 18, 'rgba(60,8,8,0)', `rgba(120,16,14,${.34 * k})`, t * .06);
+  giant(290, 940 + (1 - up) * 700, 1.0, lerp(.5, .1, k), .35 + .65 * up); giant(800, 940 + (1 - up) * 900, .88, lerp(-.5, -.1, k), .35 + .65 * up);
+  for (let i = 0; i < 100; i++) { const c = i % 20, r = Math.floor(i / 20), g = seg(a, .15 + .004 * i, .4 + .004 * i); if (g <= 0) continue; const rank = c * 5 + r, own = rank < 55 ? 0 : rank < 86 ? 1 : 2, on = own < 2 && rank < n, hot = on ? Math.exp(-Math.max(0, n - rank) * .12) * (k < 1 ? 1 : 0) : 0, x = 65 + c * 48 + (rank >= 55 ? 6 : 0) + (rank >= 86 ? 6 : 0), y = 902 + r * 48 - 26 * hot;
+    ctx.save(); ctx.translate(x + 20, y + 20); ctx.scale(back(g), back(g)); poly([[-20, -20], [20, -20], [20, 20], [-20, 20]], on ? (own ? '#e2782f' : RED) : '#0c2a1c', 4); if (!on) { ctx.strokeStyle = own < 2 ? '#2b7a52' : GREEN; ctx.lineWidth = 3; ctx.strokeRect(-18, -18, 36, 36); } ctx.fillStyle = on ? '#ffe9c9' : own < 2 ? '#2b7a52' : GREEN; ctx.font = `400 27px ${BIG}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('$', 0, 2); ctx.restore(); }
+  if (k > 0) { ctx.save(); ctx.font = `400 250px ${BIG}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const b = 1 + .10 * Math.exp(-Math.max(0, t - EV.take - 1.15) * 9) * (k >= 1 ? 1 : 0); ctx.translate(540, 312); ctx.scale(b, b); ctx.lineWidth = 34; ctx.lineJoin = 'round'; ctx.strokeStyle = '#010503'; ctx.strokeText(n + '%', 0, 0); ctx.shadowColor = '#ff5a4d'; ctx.shadowBlur = 50; ctx.fillStyle = '#ffe9e2'; ctx.fillText(n + '%', 0, 0); ctx.restore(); }
+  if (k >= 1) { const j = t - EV.take - 1.15; strip(['55%'], 290, 857, { size: 44, tilt: -.03, edge: '#ff5a4d', fg: '#ffe0da', k: back(seg(j, 0, .2)) }); strip(['31%'], 800, 857, { size: 44, tilt: .03, edge: '#ff9a4d', fg: '#ffe9d6', k: back(seg(j, .12, .32)) }); }
+  if (a > .7) strip(['US business spending on AI model APIs, 2026.', 'Estimate: Menlo Ventures.'], 540, 1196, { size: 25, tilt: 0, edge: '#1f8a55', k: back(seg(a, .7, .9)) });
+}
+// 2b. and they set the price: three real plans, drawn to scale
+function prices(t) {
+  const G = 1165, s = 2.95, rows = [['p20', 20, 205], ['p100', 100, 540], ['p200', 200, 875]], tall = rows.map(([n, v]) => v * s * back(seg(t, AT[n] - .06, AT[n] + .24))), now = rows.findLastIndex(([n]) => t >= AT[n]);
+  night(t, .45, { y: 700 }); const b = t - AT.set, grew = now < 0 ? 0 : now + out3(seg(t, AT[rows[now][0]], AT[rows[now][0]] + .3)); giant(345, G + (1 - out3(seg(b, -.1, .45))) * 700, 1.2, lerp(0, .95, clamp(grew / 3)), .4 + .6 * out3(seg(b, .2, .5)), lerp(.75, -.35, clamp(grew / 3)));
+  ctx.save(); ctx.beginPath(); rows.forEach(([, , x], i) => tall[i] > 1 && ctx.rect(x - 125, G - tall[i], 250, tall[i])); ctx.clip(); ctx.fillStyle = '#1a0304'; ctx.fillRect(0, 0, W, H); rain(MAIN, t, { k: 1, red: true }); rain(BACK, t, { k: 1, red: true }); ctx.restore();
+  rows.forEach(([n, v, x], i) => { const h = tall[i]; if (h <= 1) return; ctx.save(); ctx.strokeStyle = '#ff5a4d'; ctx.shadowColor = '#ff5a4d'; ctx.shadowBlur = 30; ctx.lineWidth = 7; ctx.strokeRect(x - 125, G - h, 250, h); ctx.restore(); const j = back(seg(t, AT[n], AT[n] + .22)); ctx.save(); ctx.translate(x, G - h - 78); ctx.scale(j, j); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#010503'; ctx.lineWidth = 22; ctx.font = `400 ${i === 2 ? 118 : 100}px ${BIG}`; ctx.strokeText('$' + v, 0, 0); ctx.shadowColor = '#ff5a4d'; ctx.shadowBlur = 30; ctx.fillStyle = '#ffe9e2'; ctx.fillText('$' + v, 0, 0); ctx.restore(); });
+  ctx.save(); ctx.strokeStyle = GREEN; ctx.shadowColor = GREEN; ctx.shadowBlur = 20; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(60, G + 4); ctx.lineTo(1020, G + 4); ctx.stroke(); ctx.restore();
+  const y = t - AT.p200 - SAY.p200.s * .6; if (y > 0) strip(['$2,400 A YEAR'], 352, 372, { size: 60, tilt: -.05, edge: '#ff5a4d', fg: '#ffe9e2', k: back(seg(y, 0, .2)) });
+  if (b > .5) strip(['Real plan prices per month, December 2026'], 540, 1226, { size: 26, tilt: 0, edge: '#1f8a55', k: back(seg(b, .5, .7)) });
+}
+// 2. what a rented cloud can do to you: a comic page, one panel per line
+function panels(t) {
+  night(t, .5);
+  for (const p of [[[60, 726], [546, 700], [500, 1190], [60, 1190]], [[586, 698], [1020, 674], [1020, 1190], [540, 1190]]]) { path(p); ctx.fillStyle = 'rgba(3,18,12,.8)'; ctx.fill(); ctx.strokeStyle = '#14573a'; ctx.lineWidth = 5; ctx.stroke(); }
+  const panel = (n, p, body) => { const k = seg(t, AT[n] - .1, AT[n] + .12), cx = p.reduce((s, q) => s + q[0], 0) / p.length, cy = p.reduce((s, q) => s + q[1], 0) / p.length; slam(k, cx, cy, () => { poly(p.map(([x, y]) => [x + 14, y + 16]), 'rgba(45,255,127,.25)', 0); inside(p, () => body(t - AT[n])); path(p); ctx.strokeStyle = GREEN; ctx.lineWidth = 5; ctx.shadowColor = GREEN; ctx.shadowBlur = 24; ctx.stroke(); ctx.shadowBlur = 0; }); };
+  panel('read', [[60, 232], [1020, 200], [1020, 640], [60, 690]], (a) => {
+    rays(300, 380, 14, '#07261b', '#0c3526', .1); const look = io(seg(a, .1, .6)), ex = 330, ey = 420; poly([[ex + 40, ey], [1080, 250], [1080, 690]], 'rgba(211,52,47,.42)', 0);
+    poly([[648, 268], [962, 244], [986, 616], [668, 640]], '#07201a', 9); ctx.save(); ctx.translate(690, 318); ctx.rotate(-.075); ctx.font = `500 27px ${MONO}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = GREEN; ['def login(user):', '  key = load()', '  if check(key):', '    return home', '  # my idea...', '  secret = "..."', '  return None'].forEach((l, i) => { if (Math.floor(a * 7) % 7 === i) { ctx.fillStyle = 'rgba(211,52,47,.75)'; ctx.fillRect(-8, i * 42 - 18, 262, 36); ctx.fillStyle = GREEN; } ctx.fillText(l, 0, i * 42); }); ctx.restore();
+    fluff(ex, ey + 10, 1.0, '#a9c4ae', '#1c4a38'); oval(ex + 6, ey + 4, 128, 86 * (.25 + .75 * look), '#fffaf0', 10); ctx.save(); ctx.beginPath(); ctx.ellipse(ex + 6, ey + 4, 124, 82 * (.25 + .75 * look), 0, 0, 7); ctx.clip(); const px = ex + 6 + 48 * look, py = ey + 6 + 20 * Math.sin(a * 5); oval(px, py, 58, 58, RED, 8); oval(px, py, 26, 26, INK, 0); oval(px - 16, py - 20, 11, 11, '#fff', 0); ctx.restore();
+  });
+  panel('price', [[60, 726], [546, 700], [500, 1190], [60, 1190]], (a) => {
+    rays(280, 960, 14, '#0a3122', '#10412d', .2); const i = Math.min(3, Math.floor(clamp(a - .25, 0, 9) / .24)), v = '$???', h = 90 + i * 70, b = .25 + i * .24, bump = Math.exp(-(a - b) * 12) * (a > .25 ? 1 : 0);
+    poly([[372, 1150], [372, 1130 - h], [336, 1130 - h], [418, 1030 - h], [500, 1130 - h], [462, 1130 - h], [462, 1150]], RED, 10); ctx.save(); ctx.translate(222, 960); ctx.rotate(-.10 - .05 * bump); ctx.scale(1 + .16 * bump, 1 + .16 * bump); poly([[-132, -118], [98, -118], [132, -66], [132, 118], [-132, 118]].map(([x, y]) => [x + 11, y + 12]), INK, 0); poly([[-132, -118], [98, -118], [132, -66], [132, 118], [-132, 118]], PAPER, 9); oval(-96, -84, 14, 14, INK, 0);
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `400 34px ${BIG}`; ctx.fillText('PER MONTH', 0, 78); ctx.fillStyle = RED; ctx.font = `400 ${v.length > 3 ? 92 : 112}px ${BIG}`; ctx.fillText(v, 0, 4); ctx.restore();
+  });
+  panel('off', [[586, 698], [1020, 674], [1020, 1190], [540, 1190]], (a) => {
+    const off = a > .62, k = io(seg(a, .46, .62)); if (off) { ctx.fillStyle = '#12211f'; ctx.fillRect(400, 600, 700, 700); } else rays(790, 960, 14, '#0a3122', '#10412d', .3);
+    poly([[690, 850], [890, 850], [890, 1150], [690, 1150]].map(([x, y]) => [x + 12, y + 12]), INK, 0); poly([[690, 850], [890, 850], [890, 1150], [690, 1150]], off ? '#4e6460' : PAPER, 10); poly([[768, 896], [812, 896], [812, 1104], [768, 1104]], INK, 0); const y = lerp(926, 1074, k); limb([[790, 1000], [790 + 10, y]], 34, off ? '#8fa39a' : '#6f878b'); oval(800, y, 44, 44, off ? '#7c2320' : RED, 9);
+    strip(['YOUR', 'ACCESS'], 790, 772, { size: 38, edge: off ? '#35584a' : GREEN, fg: off ? '#5d8474' : PALE }); if (off && a < 1.3) word('CLICK', 760, 1010, 76, seg(a, .62, 1.1) + .02, { color: '#ff5a4d' });
+  });
+}
+function walk(t) {
+  if (t >= AT.duo - .12 && t < AT.all - .2) { (t < AT.set - .1 ? duo : t < AT.read - .12 ? prices : panels)(t); speech(t); return grain(); }
+  street.render(t - S.street); ctx.drawImage(street.canvas, 0, 0, W, H);
+  const s = t - SNAP; if (s >= 0 && s < .75) { if (s < .07) { ctx.fillStyle = '#1f9a4c'; ctx.fillRect(0, 0, W, H); } word('SNAP!', 560, 430, 165, seg(s, 0, .5) + .01); }
+  speech(t, { heads: 1 });
+}
+
+// 3. two hands, two pills
+function hand(x, y, m) {                        // an open palm, fingers up behind the pill. m mirrors it
+  const q = (a, b) => [x + a * m, y + b], C = '#5a3520'; const halo = ctx.createRadialGradient(x, y - 10, 60, x, y - 10, 430), hc = m < 0 ? '95,176,255' : '255,84,70'; halo.addColorStop(0, `rgba(${hc},.62)`); halo.addColorStop(.45, `rgba(${hc},.20)`); halo.addColorStop(1, `rgba(${hc},0)`); ctx.fillStyle = halo; ctx.fillRect(x - 440, y - 450, 880, 880); limb([q(0, 1300), q(0, 250)], 250, '#1c2725'); limb([q(-78, 1300), q(-78, 300)], 12, '#4d6a5f'); limb([q(-150, 236), q(150, 236)], 46, '#111a18');
+  for (const [a, b, c, d] of [[-96, 40, -138, -128], [-34, 20, -52, -176], [34, 20, 40, -180], [96, 40, 128, -142]]) limb([q(a, b), q((a + c) / 2 - 4, (b + d) / 2), q(c, d)], 58, C); draw(() => { ctx.beginPath(); ctx.roundRect(x - 142, y - 6, 284, 236, 74); }, C, 9); dots(() => { ctx.beginPath(); ctx.roundRect(x - 142, y - 6, 284, 236, 74); }, '#2c170d', x + 150, y + 230, x - 30, y + 60, [x - 145, y - 10, 290, 245], 16);
+}
+function pill(x, y, s, tilt, c, light, dark) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(s, s); const p = (g = 0) => { ctx.beginPath(); ctx.roundRect(-190 - g, -82 - g, 380 + g * 2, 164 + g * 2, 82 + g); }; p(10); ctx.fillStyle = INK; ctx.shadowColor = light; ctx.shadowBlur = 26; ctx.fill(); ctx.shadowBlur = 0; p(); ctx.fillStyle = c; ctx.fill(); ctx.save(); p(); ctx.clip(); ctx.fillStyle = light; ctx.fillRect(0, -90, 200, 180); ctx.restore(); dots(() => p(), dark, 30, 96, -10, -20, [-192, -84, 384, 170], 17);
+  ctx.strokeStyle = INK; ctx.lineWidth = 11; p(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, -82); ctx.lineTo(0, 82); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(-140, -56, 96, 22, 11); ctx.roundRect(-30, -56, 24, 22, 11); ctx.fill(); ctx.restore();
+}
+function choose(t) {
+  const a = t - S.choose, own = AT.own - S.choose, pick = EV.pick - S.choose, mid = lerp(540, -260, io(seg(a, pick, pick + .4))), z = in3(seg(a, BAR * 2 - .55, BAR * 2)), inn = back(seg(a, .02, .34)), bob = Math.sin(a * 3) * 8;
+  rays(270, 800, 18, '#03101c', '#07203a', a * .1); rain(BACK, t, { k: .5 }); fluff(268, 420, .68, '#9db6c6', '#1b3a52'); ctx.save(); hand(270, 860 + (1 - inn) * 600, -1); pill(270, 800 + bob + (1 - inn) * 600, .92, -.28, '#2f78b8', '#8cc0e6', '#123f6b'); ctx.restore(); if (a > .3) { strip(['THE CLOUD'], 270, 1080, { size: 50, tilt: -.03, edge: '#5fb0ff', fg: '#d9ecff', k: back(seg(a, .3, .5)) }); if (a > .7) strip(['a bill per token'], 270, 1172, { size: 33, tilt: .015, edge: '#2f6ea8', fg: '#a9cdec', k: back(seg(a, .7, .9)) }); }
+  ctx.save(); path([[mid + 60, -20], [1100, -20], [1100, 1940], [mid - 60, 1940]]); ctx.clip(); const x = lerp(810, 540, io(seg(a, pick, pick + .4))), y = lerp(800, 760, io(seg(a, pick, pick + .4))); rays(x, 800, 18, '#1c0405', '#360809', -a * .1); rain(BACK, t, { k: .6, red: true });
+  hand(x, y + 60 + (1 - inn) * 600, 1); pill(x, y + (1 - inn) * 600 - bob, .92 + .22 * io(seg(a, pick, pick + .3)) + 9 * z, .28 - .28 * io(seg(a, pick, pick + .4)), RED, '#f08a72', '#6f1513');
+  if (a > own - .1 && z < .02) { const q = back(seg(a, own - .1, own + .1)); strip(['YOUR OWN'], x, 1080, { size: 50, tilt: .03, edge: '#ff5a4d', fg: '#ffe0da', k: q }); if (a > own + .4) strip(['no token bill'], x, 1172, { size: 33, tilt: -.015, edge: '#a83228', fg: '#f3b3a8', k: back(seg(a, own + .4, own + .6)) }); } ctx.restore();
+  if (mid > -80) { ctx.strokeStyle = '#010503'; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo(mid + 60, -20); ctx.lineTo(mid - 60, 1940); ctx.stroke(); ctx.strokeStyle = GREEN; ctx.shadowColor = GREEN; ctx.shadowBlur = 40; ctx.lineWidth = 8; ctx.stroke(); ctx.shadowBlur = 0; }
+  if (z < .5) speech(t);
+}
+
+// 4. just ask: an old computer, and code that builds what you asked for
+const ASK = [['add a signup page', 'form', 0], ['fix the date bug', 'bug', 22], ['write the tests', 'check', 33]];
+function ask(t) {
+  const a = t - S.ask, n = said('just', t), i = ASK.findLastIndex((q) => n >= q[2]), since = (() => { let q = t; while (q > S.ask && said('just', q) >= ASK[i][2]) q -= .04; return t - q; })(); night(t, .75);
+  const inn = back(seg(a, 0, .3)); ctx.save(); ctx.translate(0, (1 - inn) * 900); poly([[168, 1010], [912, 1010], [970, 1120], [110, 1120]].map(([x, y]) => [x + 16, y + 18]), INK, 0); poly([[168, 1010], [912, 1010], [970, 1120], [110, 1120]], '#5c7565', 11); for (let r = 0; r < 3; r++) for (let c = 0; c < 15; c++) { const x = lerp(196 - r * 16, 884 + r * 16, (c + .5) / 15), on = hash(c, r, Math.floor(t * 11)) > .93; poly([[x - 18, 1026 + r * 28], [x + 18, 1026 + r * 28], [x + 18, 1046 + r * 28], [x - 18, 1046 + r * 28]], on ? GREEN : '#93a893', 4); }
+  const body = () => { ctx.beginPath(); ctx.roundRect(120, 270, 840, 730, 46); }; ctx.save(); ctx.translate(18, 20); body(); ctx.fillStyle = INK; ctx.fill(); ctx.restore(); draw(body, '#7f9883', 13); dots(body, '#2c4437', 960, 1010, 560, 640, [120, 270, 840, 730], 20); const scr = () => { ctx.beginPath(); ctx.roundRect(182, 326, 716, 566, 40); };
+  ctx.save(); scr(); ctx.fillStyle = '#041511'; ctx.fill(); ctx.clip(); ctx.translate(0, -70); solid(M[ASK[i][1]], .32, out3(since / .45)); rain(MAIN, t, { k: .28, mask: M[ASK[i][1]], mk: 1, grow: out3(since / .45) }); ctx.restore(); scr(); ctx.strokeStyle = INK; ctx.lineWidth = 15; ctx.stroke(); poly([[230, 360], [330, 350], [250, 470], [220, 480]], 'rgba(255,255,255,.12)', 0);
+  oval(850, 946, 15, 15, GREEN, 6); ctx.fillStyle = INK; ctx.font = `400 34px ${BIG}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('TOTO', 200, 948); bot(300, 278, .82, t, { hat: 0, arms: since < .4 ? 'up' : 'type' }); bot(790, 278, .82, t + .4, { hat: 2 }); ctx.restore();
+  const s = ASK[i][0], m = Math.floor(clamp(since * 44, 0, s.length)); if (a > .15) { const y = 1204; ctx.fillStyle = INK; ctx.fillRect(134, y - 44, 840, 104); ctx.fillStyle = '#07201a'; ctx.fillRect(120, y - 58, 840, 104); ctx.strokeStyle = '#1f8a55'; ctx.lineWidth = 5; ctx.strokeRect(120, y - 58, 840, 104); ctx.font = `500 52px ${MONO}`; ctx.fillStyle = GREEN; ctx.fillText('>', 156, y - 4); ctx.fillStyle = PALE; ctx.fillText(s.slice(0, m), 212, y - 4); ctx.fillStyle = GREEN; if (m < s.length || Math.floor(t * 4) % 2) ctx.fillRect(218 + m * 31.2, y - 30, 26, 52); }
+  speech(t, { y: 1385 });
+}
+
+// 5 and 6. the team: three of your own machines, a tiny coder on each
+const DEV = [{ n: 'YOUR LAPTOP', x: 300, y: 652, f: 'signup.html', code: ['<form>', ' <input name="email">', ' <input type="password">', ' <button>Join</button>', '</form>'] }, { n: 'SPARE PC', x: 780, y: 652, f: 'style.css', code: ['form {', '  display: grid;', '  gap: 12px;', '}', 'button { color: #0f8 }'] }, { n: 'OLD LAPTOP', x: 540, y: 1062, f: 'test_signup.py', code: ['def test_form(page):', '  f = page.find("form")', '  assert f.has("email")', '  assert f.has("password")'] }];
+const { rip: RIP, fly: FLY, write: WRITE, pass: PASS, fail: FAIL, lost: LOST, move: MOVE, land: LAND, done: DONE } = EV;
+function device(d, i, t) {
+  const w = 372, h = 236, { x, y } = d, dead = i === 2 && t > LOST, taken = i === 0 && t > LAND, D = taken ? DEV[2] : d, from = taken ? LAND : WRITE + i * .12, ok = taken ? t > DONE : i < 2 && t > PASS[i], bad = i === 1 && t > FAIL && t < FAIL + .5, inn = back(seg(t, S.team + .1 + i * .12, S.team + .45 + i * .12)); ctx.save(); ctx.translate(x, y); ctx.scale(inn, inn); if (dead && t < LOST + .3) ctx.translate((hash(Math.floor(t * 40)) - .5) * 34, 0); ctx.translate(-x, -y);
+  const l = x - w / 2, u = y - h / 2, C = dead ? '#7d8a80' : ['#5f7d70', '#8aa08a', '#7a6a48'][i], base = i === 1 ? [[x - 40, u + h], [x + 40, u + h], [x + 58, u + h + 34], [x - 58, u + h + 34]] : [[l - 4, u + h + 10], [l + w + 4, u + h + 10], [l + w + 44, u + h + 46], [l - 44, u + h + 46]];
+  poly(base.map(([a, b]) => [a + 14, b + 14]), INK, 0); ctx.fillStyle = INK; ctx.fillRect(l - 4, u + 2, w + 32, h + 24); poly(base, C, 9); poly([[l - 16, u - 16], [l + w + 16, u - 16], [l + w + 16, u + h + 12], [l - 16, u + h + 12]], C, 10); ctx.shadowColor = dead ? RED : GREEN; ctx.shadowBlur = dead ? 0 : 46; poly([[l, u], [l + w, u], [l + w, u + h], [l, u + h]], dead ? '#080c0b' : '#04160f', 8); ctx.shadowBlur = 0; if (i === 2) { poly([[l + w - 40, u - 24], [l + w + 26, u + 28], [l + w + 14, u + 46], [l + w - 54, u - 8]], PAPER, 5); }
+  if (dead) { const k = seg(t, LOST, LOST + .25); ctx.fillStyle = PALE; ctx.globalAlpha = 1 - seg(t, LOST + .18, LOST + .45); ctx.fillRect(l + w / 2 * k, y - lerp(h / 2, 2, out3(k)), w * (1 - k), lerp(h, 4, out3(k))); ctx.globalAlpha = 1; } else if (t > from) { ctx.save(); ctx.beginPath(); ctx.rect(l + 6, u + 6, w - 12, h - 12); ctx.clip(); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = `500 23px ${MONO}`; ctx.fillStyle = '#5d9c80'; ctx.fillText(D.f, l + 18, u + 30); ctx.fillStyle = GREEN; let n = (t - from) * (taken ? 95 : [48, 42, 15][i]); D.code.forEach((s, j) => { ctx.fillText(s.slice(0, Math.floor(clamp(n, 0, s.length))), l + 18, u + 70 + j * 34); n -= s.length; }); ctx.restore(); }
+  ctx.restore(); const busy = t > from && !ok; if (inn > .5) bot(x - [70, -60, 0][i], y - h / 2 - 14, .74 * Math.min(1, inn), t + i, { hat: i, out: dead && t > LOST + .15, arms: ok ? 'up' : busy ? 'type' : 'down' });
+  const s = dead ? 'unplugged' : ok ? 'passed' : bad ? 'test failed' : i === 1 && t > FAIL ? 'fixing it' : t > AT.tests + .3 && i < 2 && !taken ? 'testing' : t > from ? 'writing' : 'ready'; if (t > S.team + .5 + i * .12) { strip([d.n], i === 2 ? x - 96 : x, y + h / 2 + 80, { size: 32 }); strip([s], i === 2 ? x + 130 : x, y + h / 2 + (i === 2 ? 84 : 138), { size: 31, tilt: -.02, bg: dead || bad ? '#f3a08f' : ok ? '#a5f5c0' : GOLD, shadow: INK }); }
+  const p = taken ? DONE : PASS[i]; if (ok) slam(seg(t, p, p + .16), x + w / 2 - 6, y - h / 2 + 16, () => { const X = x + w / 2 - 6, Y = y - h / 2 + 16; poly(star(X + 7, Y + 8, 50, 74, 11, 2), INK, 0); poly(star(X, Y, 50, 74, 11, 2), '#a5f5c0', 7); limb([[X - 24, Y + 2], [X - 6, Y + 20], [X + 26, Y - 18]], 11, INK); });
+}
+const bez = (a, b, c, k) => (1 - k) * (1 - k) * a + 2 * (1 - k) * k * b + k * k * c, job = (n, x, y, r, s = 1) => { ctx.save(); ctx.translate(x, y); ctx.rotate(r); ctx.scale(s, s); const p = [[-104, -46], [96, -50], [104, -18], [94, 6], [104, 44], [-96, 48], [-106, 14], [-94, -10]]; poly(p.map(([a, b]) => [a + 10, b + 12]), INK, 0); poly(p, [GOLD, '#f08a72', '#8cc0e6'][n - 1], 8); ctx.fillStyle = INK; ctx.font = `400 46px ${BIG}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('JOB ' + n, 0, 2); ctx.restore(); };
+function team(t) {
+  night(t, .62, { red: t > LOST && t < LOST + .4 });
+  if (t < RIP) slam(seg(t, S.team, S.team + .2), 540, 290, () => strip(['"add a signup page"'], 540, 290, { size: 58, tilt: -.012 }));
+  const lines = seg(t, FLY - .2, FLY + .5); if (lines > 0) DEV.forEach((d, i) => { ctx.setLineDash([4, 24]); ctx.lineDashOffset = -t * 90; ctx.strokeStyle = i === 2 && t > LOST ? 'rgba(0,0,0,0)' : 'rgba(45,255,127,.75)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(540, 350); ctx.quadraticCurveTo(d.x, 380, d.x, lerp(360, d.y - 130, lines)); ctx.stroke(); ctx.setLineDash([]); });
+  DEV.forEach((d, i) => device(d, i, t));
+  if (t >= RIP) for (let i = 0; i < 3; i++) { const k = io(seg(t, FLY + i * .13, FLY + .62 + i * .13)); if (k >= 1) continue; const o = back(seg(t, RIP, RIP + .22)), x = 540 + (i - 1) * 262 * o, d = DEV[i]; job(i + 1, bez(x, d.x, d.x, k), bez(288, 350, d.y, k), (i - 1) * .08 * o + k * .5, 1 + .12 * Math.exp(-(t - RIP) * 9) - .3 * k); } if (t >= RIP - .02 && t < RIP + .5) word('SNIP!', 540, 420, 84, seg(t, RIP, RIP + .4) + .02, { burst: false, color: GREEN });
+  if (t > LOST && t < LOST + .8) word('ZZT!', 810, 985, 100, seg(t, LOST, LOST + .5) + .02, { color: '#ff5a4d', bg: '#180405' }); if (t > MOVE - .2 && t < LAND) { const k = io(seg(t, MOVE, LAND)); job(3, bez(540, 90, 300, k), bez(1062, 980, 652, k), -k * .6, clamp(1 + .25 * Math.sin(k * 3.14)) * back(seg(t, MOVE - .2, MOVE - .02))); }
+  speech(t, { y: 1400 });
+}
+
+// 7. the score, then the zero
+function score(t) {
+  const a = t - S.score, two = AT.zero - .1; if (t < two) {
+    night(t, .5, { y: 700 }); const pass = seg(t, EV.stamps, EV.stamps + .72), got = Math.round(SPEC.toto * pass), show = seg(a, .1, 1.0) * SPEC.runs;
+    for (let i = 0; i < SPEC.runs; i++) { const k = back(clamp(show - i)); if (k <= 0) continue; const x = 140 + i % 11 * 80, y = 820 + Math.floor(i / 11) * 122, on = i < got; ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.rotate((hash(i, 4) - .5) * .12); ctx.fillStyle = INK; ctx.fillRect(-25, -40, 66, 96); poly([[-33, -48], [33, -48], [33, 48], [-33, 48]], on ? '#5dffa0' : '#12301f', 6); if (!on) { ctx.strokeStyle = '#2b7a52'; ctx.lineWidth = 4; ctx.strokeRect(-33, -48, 66, 96); } if (on) limb([[-15, 2], [-4, 14], [17, -14]], 8, INK); else { ctx.fillStyle = '#2b7a52'; for (let j = 0; j < 4; j++) ctx.fillRect(-20, -28 + j * 16, j === 3 ? 22 : 40, 6); } ctx.restore(); }
+    ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; ctx.lineJoin = 'round'; const big = pass > 0 ? String(got) : String(Math.round(Math.min(show, SPEC.runs))), tail = pass > 0 ? 'of ' + SPEC.runs : ''; ctx.font = `400 330px ${BIG}`; const w = ctx.measureText(big).width; ctx.font = `400 110px ${BIG}`; const w2 = tail ? ctx.measureText(tail).width + 40 : 0, x = 540 - (w + w2) / 2; ctx.font = `400 330px ${BIG}`; ctx.lineWidth = 34; ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.fillText(big, x + 20, 590); ctx.strokeText(big, x + 10, 580); ctx.shadowColor = GREEN; ctx.shadowBlur = 50; ctx.fillStyle = pass > 0 ? GREEN : PALE; ctx.fillText(big, x, 570); ctx.shadowBlur = 0; ctx.font = `400 110px ${BIG}`; ctx.fillStyle = PALE; ctx.fillText(tail, x + w + 40, 570); ctx.restore();
+    strip([pass > 0 ? 'TEST RUNS PASSED' : 'TEST RUNS'], 540, 690, { size: 46, tilt: -.012 }); strip(['11 coding tasks, 3 runs each, on one gaming laptop'], 540, 1216, { size: 30, edge: '#1f8a55' });
+  } else { const b = t - two; night(t, .6, { mask: M.zero, mk: 1, grow: out3(b / .35), y: 760 }); const k = back(seg(b, .35, .65)); if (k > 0) { ctx.save(); ctx.translate(540, 770); ctx.scale(k * .42, k * .42); limb([[0, 150], [10, 260], [-50, 330], [-20, 400]], 16, '#6f878b'); fluff(0, 0, 1, '#dfe6d8'); limb([[-90, 24], [-60, 6]], 12, INK); limb([[90, 24], [60, 6]], 12, INK); oval(-66, 40, 14, 18, INK, 0); oval(66, 40, 14, 18, INK, 0); ctx.strokeStyle = INK; ctx.lineWidth = 13; ctx.beginPath(); ctx.arc(0, 112, 30, 3.6, 5.8); ctx.stroke(); poly([[-52, 398], [12, 398], [12, 470], [-52, 470]], RED, 9); limb([[-36, 474], [-36, 506]], 8, PAPER); limb([[-4, 474], [-4, 506]], 8, PAPER); ctx.restore(); } }
+  speech(t, { y: 1385 });
+}
+
+// 8. the name
+function logo(t) {
+  const a = t - S.logo, end = DUR - .42; night(t, .62, { y: 700 }); ctx.save(); ctx.font = `400 100px ${BIG}`; const size = 960 / ctx.measureText('TOTO').width * 100; ctx.font = `400 ${size}px ${BIG}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; const w = ctx.measureText('TOTO').width, base = 800; poly(star(540, 660, 430, 640, 22, 7, a * .04), '#052a1c', 0);
+  if (a > .5) { const top = 760 - size * .37; [[230, 0], [540, 1], [850, 2]].forEach(([x, h], i) => { const k = back(seg(a, .5 + i * .13, .8 + i * .13)); if (k > 0) bot(x, top - 6 + (1 - k) * 220, 1.0 * Math.min(1, k + .2), t + i, { hat: h, arms: 'up' }); }); }
+  ctx.font = `400 ${size}px ${BIG}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const drop = out3(seg(a, 0, .22)); ctx.lineWidth = 44; ctx.strokeStyle = '#010503'; for (let q = 24; q >= 0; q -= 6) ctx.strokeText('TOTO', 540 + q, 760 + q); ctx.fillStyle = '#0b6b3c'; for (let q = 20; q > 0; q -= 3) ctx.fillText('TOTO', 540 + q, 760 + q); ctx.fillStyle = '#04301b'; ctx.fillText('TOTO', 540, 760); solid(M.toto, .34, drop); rain(MAIN, t, { k: 0, mask: M.toto, mk: 1, grow: drop }); ctx.font = `400 ${size}px ${BIG}`; ctx.lineJoin = 'round'; ctx.strokeStyle = PALE; ctx.shadowColor = GREEN; ctx.shadowBlur = 44; ctx.lineWidth = 9; ctx.strokeText('TOTO', 540, 760); ctx.shadowBlur = 0; ctx.fillStyle = `rgba(230,255,240,${.95 * Math.exp(-a * 6)})`; ctx.fillText('TOTO', 540, 760);
+  ctx.restore();
+  if (a > .95) strip(['Team Of Tiny Offline coders'], 540, 960, { size: 47, tilt: -.012, k: back(seg(a, .95, 1.15)) }); const h = AT.home; if (t > h - .04) { const n = said('home', t); strip(['YOUR CODE'], 540, 1160, { size: 104, tilt: .012, k: back(seg(t, h - .04, h + .12)) }); if (n > 10) { let q = t; while (said('home', q) > 10) q -= .03; strip(['STAYS HOME.'], 540, 1322, { size: 104, tilt: -.01, k: back(seg(t, q, q + .16)) }); } }
+  if (t > end) { const k = seg(t, end, DUR - .06), e = lerp(2.6, 0, io(k)); ctx.save(); if (e > .02) { const p = new Path2D(); p.rect(0, 0, W, H); p.moveTo(110, 830); p.quadraticCurveTo(480, 830 - 525 * e - 900 * (e > 1 ? e - 1 : 0), 970, 780); p.quadraticCurveTo(580, 830 + 300 * e + 900 * (e > 1 ? e - 1 : 0), 110, 830); if (e < 1.35) { ctx.clip(p, 'evenodd'); lid(clamp(e), 0); eyelight(t); } } else { lid(0, 0); eyelight(t); } ctx.restore(); }
+}
+// a curtain of falling code hides each change of scene
+function sweep(t) {
+  for (const c of [AT.duo - .12, S.choose, S.ask, S.team, S.score, AT.zero - .1, S.logo]) { const k = (t - c + .17) / .38; if (k <= 0 || k >= 1) continue; const z = 40, red = c === S.ask, img = atlasFor(red);
+    for (let i = 0; i < W / z; i++) { const y1 = H * (k * 3 - .30 * hash(i, 8)), y0 = H * ((k - .45) * 3 - .30 * hash(i, 9)), a = Math.max(0, Math.floor(y0 / z)), b = Math.min(H / z, Math.ceil(y1 / z)); if (b <= a) continue; ctx.fillStyle = red ? '#140203' : '#010805'; ctx.fillRect(i * z, a * z, z + 1, (b - a) * z);
+      for (let r = a; r < b; r++) { const v = clamp(1 - (y1 / z - r) / 34) * .8 + .16 + (r > y1 / z - 2 ? .3 : 0); ctx.drawImage(img, Math.floor(hash(i, r, Math.floor(t * 14)) * NG) * 24, Math.min(LV - 1, Math.floor(v * LV)) * 24, 24, 24, i * z, r * z, z, z); } } }
+}
+const atlasFor = (red) => red ? MAIN.red : MAIN.green;
+// ---- light and lens
+const s1 = layer(W / 6, H / 6), s2 = layer(W / 6, H / 6), g1 = s1.getContext('2d'), g2 = s2.getContext('2d'), copy = layer(W, H), gc = copy.getContext('2d');
+const scan = (() => { const c = layer(4, 6), g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, 0, 4, 2); return ctx.createPattern(c, 'repeat'); })();
+const vig = ctx.createRadialGradient(540, 900, 520, 540, 960, 1250); vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,.72)');
+function lens(t, glow) {
+  g1.globalCompositeOperation = 'copy'; g1.drawImage(cv, 0, 0, W / 6, H / 6); g2.globalCompositeOperation = 'copy'; g2.filter = 'blur(7px)'; g2.drawImage(s1, 0, 0);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = glow; ctx.drawImage(s2, 0, 0, W, H); ctx.restore();
+}
+const CUTS = [S.street, AT.duo - .12, AT.set - .1, AT.read - .12, AT.all - .2, SNAP, EV.bolt, EV.off, S.choose, EV.pick, S.ask, S.team, LOST, S.score, AT.zero - .1, S.logo];
+function glitch(t) {
+  for (const c of CUTS) {
+    const a = t - c; if (a < 0 || a > .2) continue; const p = 1 - a / .2, f = Math.floor(t * 30); gc.globalCompositeOperation = 'copy'; gc.drawImage(cv, 0, 0);
+    for (let i = 0; i < 12; i++) { const y = hash(i, f) * H, h = 14 + hash(i, f, 2) * 130; ctx.drawImage(copy, 0, y, W, h, (hash(i, f, 3) - .5) * 260 * p, y, W, h); }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = .3 * p; ctx.drawImage(copy, 16 * p, 0); ctx.restore();
+  }
+}
+const ORDER = Object.keys(S), RUN = { hook, street: walk, choose, ask, team, unplug: team, score, logo };
+function frame(t) {
+  t = clamp(t, 0, DUR - 1e-4); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0; ctx.fillStyle = BLACK; ctx.fillRect(0, 0, W, H);
+  const n = ORDER.findLast((k) => t >= S[k]); RUN[n](t); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; if (n !== 'street') grade({ hook: 0, choose: .10, ask: .30, team: .26, unplug: .26, score: .2, logo: .16 }[n], n === 'hook' ? '#ffffff' : '#d3f5da'); sweep(t); const beat = Math.exp(-(t % BEAT) * 7); lens(t, n === 'street' ? .30 : .42 + .16 * beat); glitch(t); ctx.fillStyle = scan; ctx.fillRect(0, 0, W, H); ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+}
+const tl = window.gsap.timeline({ paused: true }), st = { t: 0 };
+frame(0); tl.to(st, { t: DUR, duration: DUR, ease: 'none', onUpdate: () => frame(st.t) }, 0);
+window.drawAt = frame; window.__timelines = window.__timelines || {}; window.__timelines['main'] = tl;
+</script>
+</div>
+</body></html>

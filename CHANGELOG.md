@@ -2,6 +2,12 @@
 
 All notable changes to TOTO Coder. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- A 69-second animated film about TOTO at the top of the README, with its source files in `docs/demos/film/`.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

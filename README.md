@@ -2,6 +2,14 @@
 
 **Team Of Tiny Offline coders.** A coding tool that runs small AI models on the computers you already own. No cloud and no token bill: your code never leaves your network.
 
+<p align="center">
+  <a href="docs/demos/toto-coder-film-phone.mp4"><img src="docs/demos/toto-coder-film.gif" width="270" alt="Scenes from the TOTO film: a guide in green goggles says there is no cloud, snaps his fingers and the street turns into code, three computers test their changes, and the TOTO logo appears"></a>
+  <br>
+  <a href="docs/demos/toto-coder-film-phone.mp4"><b>▶ Watch the film</b></a> (69 seconds, with sound)
+  <br>
+  <sub>It's an animation, not a recording of the tool. <a href="docs/demos/film/README.md">How it was made and where its numbers come from</a>.</sub>
+</p>
+
 You describe a change. A planner model splits it into small jobs, small models write the code, and every change has to pass its checks before it counts. The result is a new git branch for you to read. Your own files and branch aren't touched.
 
 > **Early version (v0.1).** It handles small, well-described changes to small projects. It doesn't replace a large cloud model, and the numbers below show where it fails.

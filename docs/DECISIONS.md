@@ -290,3 +290,10 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Weak spots:** `parse-duration` failed in all 6 runs, and TOTO did worse than one model on `extract-helper` and `fix-batches`, by one run each.
 - **Also considered:** running it again until TOTO is ahead (that is picking the result we like), or adding all three runs together (they measured different versions).
 - **Next:** more and larger tasks, where splitting has more to offer, before claiming any gain in quality.
+
+### D53. The demo is an animated film, made on this computer
+- **Chose:** a 69-second animation in place of a screen recording. The pictures are drawn by code in a browser, the two voices come from Kokoro (a small speech model, Apache 2.0), and the effects and music are made in Python. Nothing used a cloud AI service.
+- **Why:** Krish asked for an animation. A real run is mostly waiting, and it can't show several devices at once. The README says it is an animation, so nobody takes it for a recording.
+- **Numbers in it:** 23 of 33 test runs and 0 cloud calls come from `docs/RESULTS.md`. The market share (86% for two companies) is an outside estimate and is marked as one on screen. The prices come from an official price page. All sources are in `docs/demos/film/README.md`. The film names no company.
+- **Considered:** recording a run on real devices (still useful once a real phone and a second computer have been tested), and an online voice service (it would break the point of the project).
+- **Size:** the repo gets the 28 MB copy, not the 67 MB one, because GitHub warns above 50 MB and git keeps every version for good.

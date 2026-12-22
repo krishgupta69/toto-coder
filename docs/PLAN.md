@@ -91,8 +91,8 @@ Result (2026-12-22): neither the specialist profiles nor the PR agent helped, so
 ## Day 7: Ship v0.1
 
 - [x] Re-run `toto bench` on the final build and update `docs/RESULTS.md`
-- [ ] README: what TOTO Coder does, install, quick start, the results table (done); the demo clips (waiting for a recording)
-- [ ] 60-second demo video: one request built by several devices, tests passing, "0 requests to the cloud"
+- [x] README: what TOTO Coder does, install, quick start, the results table, and the film (an animation in place of recorded clips, Krish, 2026-12-22)
+- [x] 60-second demo video: one request built by several devices, tests passing, "0 requests to the cloud" (a 69-second animation, `docs/demos/toto-coder-film-phone.mp4`, D53)
 - [ ] `CHANGELOG.md` for v0.1.0 and the tag `v0.1.0` (done); a GitHub release (waits until Krish makes the repo public)
 - [x] Not touched: ask Krish before touching `index.html` (for example, adding the demo video or results to the landing page)
 
