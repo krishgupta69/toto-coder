@@ -13,6 +13,19 @@ You describe a change. A planner model splits it into small jobs, small models w
 3. **Check.** Each change is tested in a Docker sandbox with no network and no access to your files. If a check fails, the model sees the error and tries again, up to three tries.
 4. **Review.** The finished branch is checked as a whole and reviewed, and any fixes are checked again.
 
+```mermaid
+flowchart LR
+    you([Your request]) --> planner[Planner model]
+    planner --> board[Job board]
+    board --> here[This computer]
+    board --> other[Other devices<br/>on your Wi-Fi]
+    here --> sandbox[Sandbox checks]
+    other --> sandbox
+    sandbox -- failed: try again --> board
+    sandbox -- passed --> review[Final checks<br/>and review]
+    review --> branch([New git branch])
+```
+
 ## Results
 
 Eleven small coding tasks, three runs each, judged by hidden tests the models never see. The baseline is the same model doing the whole request as one job, with the same tries and sandbox.
@@ -97,6 +110,16 @@ It finds your main computer, shows a fingerprint to compare and asks for a 6-dig
 - It does best with small, specific requests. Ask for one feature, not an app.
 - Checks run Python tests, look for mistakes in Python code, and make sure HTML, CSS and JSON files are well formed. JavaScript and other languages have no checks of their own yet.
 - Speed with several devices hasn't been measured on real hardware yet.
+
+## Roadmap
+
+Planned, roughly in this order:
+
+- Test on real phones and measure how much a second device helps
+- Small models trained for one kind of job each (HTML, CSS, tests), kept only if they beat the general model
+- A local dashboard that shows jobs moving between devices
+- An MCP server, so other coding tools can hand jobs to TOTO
+- Results on a well-known public benchmark, for numbers you can compare
 
 ## Learn more
 
