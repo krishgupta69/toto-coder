@@ -30,6 +30,7 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - `toto bench --specialists on|off --review on|off --mistakes on|off`, and `--compare-features` to run TOTO with each mix side by side.
 - The benchmark compared specialists and the PR agent with plain TOTO. Neither passed more hidden tests, so both are off by default (`[features]` in `toto.toml`).
 - `toto bench` saves each finished run as it goes, and `toto bench --resume` carries on a benchmark that stopped. A run during which the computer slept is measured again.
+- Android, in Termux: `scripts/termux-setup.sh` sets up a phone as a worker. Tested in Termux's Docker image (`benchmarks/android-worker.Dockerfile`), not yet on a real phone.
 
 ### Security
 

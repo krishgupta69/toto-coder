@@ -85,37 +85,52 @@ It finds the coordinator on the Wi-Fi, shows its fingerprint, and asks for the c
 
 ## 4. Add an Android phone (Termux)
 
-This hasn't been tried yet on a real phone. Expect it to be slow: a phone runs a small model on its CPU.
+The steps below were tested in Termux's official Docker image (x86_64), which has the same packages as Termux on a phone. They haven't been tried on a real phone yet. Expect it to be slow: a phone runs a small model on its CPU. You need Android 7 or newer, about 6 GB of free storage, and 6 GB of RAM or more for a 3B model.
 
-1. Install **Termux from F-Droid** (the Play Store version is outdated).
-2. In Termux:
-
-   ```bash
-   pkg update && pkg upgrade
-   pkg install git python ollama
-   termux-wake-lock          # stops Android from killing it when the screen is off
-   ```
-
-3. Python packages. pydantic's core is written in Rust and there are no ready-made Android builds on PyPI, so pick one:
-   - **Build it on the phone:** `pkg install rust binutils-is-llvm`, then install as below. It takes a long time and can run out of memory on small phones.
-   - **Use prebuilt wheels** from the Termux User Repository's package index (a third party, not PyPI; decide whether you trust it): add `--extra-index-url https://termux-user-repository.github.io/pypi/` to the `pip install` below.
+1. Install **Termux from [F-Droid](https://f-droid.org/packages/com.termux/)** (the Play Store version is different).
+2. In Termux, update it and get TOTO:
 
    ```bash
+   pkg upgrade
+   termux-wake-lock
+   pkg install git
    git clone https://github.com/krishgupta69/toto-coder.git
    cd toto-coder
-   python -m venv .venv && . .venv/bin/activate
-   pip install -e .
    ```
 
-4. Start Ollama in a second Termux session (swipe from the left, New session): `ollama serve`.
-5. Back in the first session, use a small model: `ollama pull granite4.2:3b` (or smaller), copy `toto.example.toml` to `toto.toml` and set `[models.worker]` to it.
-6. Start the worker. Phones often can't hear mDNS, so give the address:
+   `termux-wake-lock` stops Android from pausing Termux when the screen is off.
+
+3. Run the setup script:
 
    ```bash
+   bash scripts/termux-setup.sh
+   ```
+
+   It installs Python and Ollama from Termux's own packages, then builds the one part of TOTO that has no ready-made Android version (`pydantic-core`, written in Rust). That build is the slow step. If Termux closes during it, the phone ran out of memory: run `CARGO_BUILD_JOBS=1 bash scripts/termux-setup.sh`.
+
+4. Start the model server in a second Termux session (swipe from the left edge, **New session**):
+
+   ```bash
+   OLLAMA_NO_CLOUD=1 ollama serve
+   ```
+
+   `OLLAMA_NO_CLOUD=1` turns off Ollama's own cloud features, which TOTO doesn't use.
+
+5. Back in the first session, download a small model (2.2 GB) and tell TOTO to use it:
+
+   ```bash
+   ollama pull granite4.2:3b
+   printf '[models.worker]\nbackend = "ollama"\nmodel = "granite4.2:3b"\ncontext = 8192\n' > toto.toml
+   ```
+
+6. With `toto serve` running on your main computer, start the worker. Phones often can't hear mDNS, so give the address `toto serve` shows:
+
+   ```bash
+   . .venv/bin/activate
    toto worker --coordinator 192.168.1.5:47821 --roles coder --name phone
    ```
 
-A phone has no Docker, so it writes code only.
+A phone has no Docker, so it writes code and other devices check it. A private repo asks for a sign-in when you clone it; you can also copy the folder to the phone another way.
 
 ## 5. Use them
 
@@ -152,10 +167,12 @@ uv run toto devices remove old-laptop
 A Docker container can act as a second computer: it has its own address and can be cut off mid-job. On Windows with Docker Desktop, containers reach the host's own services at `host.docker.internal`. Set the coordinator to listen on 127.0.0.1 for this test, so no firewall rule is needed:
 
 ```powershell
-git archive --format=tar HEAD | docker build -t toto-worker -f benchmarks/docker-worker.Dockerfile -
+cmd /c "git archive --format=tar HEAD | docker build -t toto-worker -f benchmarks/docker-worker.Dockerfile -"
 $env:TOTO_NETWORK = '{"host": "127.0.0.1"}'
 uv run toto serve
 ```
+
+(`cmd /c` is there because Windows PowerShell breaks binary data in a pipe. On macOS and Linux, leave out `cmd /c` and the quotes.)
 
 In a second terminal, with the code from the first:
 
@@ -164,6 +181,25 @@ docker run --rm --name toto-box -e TOTO_BASE_URL=http://host.docker.internal:114
 ```
 
 The container uses the computer's own Ollama, so it's a test of the protocol, not of speed. Stop `toto serve`, start a run with `--devices` (with the same `TOTO_NETWORK`), and `docker kill toto-box` mid-job to see the run finish anyway.
+
+## Trying an Android worker without a phone
+
+`benchmarks/android-worker.Dockerfile` builds a container from Termux's official image with the same setup script a phone uses. Its model runs inside the container, on the CPU only. It shows that TOTO works on Android's packages, not how fast a phone is, or whether Android stops Termux in the background.
+
+```powershell
+cmd /c "git archive --format=tar HEAD | docker build -t toto-android -f benchmarks/android-worker.Dockerfile -"
+docker volume create toto-android-models
+```
+
+With `toto serve` listening on 127.0.0.1 as above:
+
+```powershell
+docker run --rm --name toto-phone --cpus 6 --memory 3500m --memory-swap 3500m -v toto-android-models:/data/data/com.termux/files/home/.ollama/models toto-android worker --coordinator host.docker.internal:47821 --roles coder --name android-box --code 123456
+```
+
+The first start downloads the 2.2 GB model into the volume.
+
+Keep the memory limit: without it, loading the model needs its size twice (once as a cached file). On a computer with 16 GB of memory, a 9B planner and this container don't fit together. Use `granite4.2:3b` as the planner for this test, or close other programs.
 
 ## When something doesn't work
 

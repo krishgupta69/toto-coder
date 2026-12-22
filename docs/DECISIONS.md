@@ -183,6 +183,7 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Correction:** the first full run marked only the three extras. The starter tasks had also shaped the prompts and the planner's merge rule, so they are marked now, and the benchmark was run again from scratch rather than relabelling old numbers.
 
 ### D33. Cloud calls and energy are measured, not assumed
+- **What it doesn't cover (2026-12-22):** Ollama. Its log on the test laptop shows it asking ollama.com for updates and model suggestions by itself. Those requests come from Ollama, hold nothing from TOTO, and `OLLAMA_NO_CLOUD=1` stopped them in the Android container. So the results say "cloud calls by TOTO".
 - **Chose:** Python's audit hook records every network connection the TOTO process opens, and anything outside this computer and the local network counts as a cloud call. GPU energy comes from reading `nvidia-smi` once a second and adding it up. CPU energy comes from Linux RAPL where it can be read, and is n/a elsewhere.
 - **Why:** "0 cloud calls" is a claim on the resume, so it should come from a measurement that would catch our own mistakes too.
 - **Limits:** programs TOTO starts, such as git, docker and Ollama itself, aren't covered by the hook. The GPU figure is an estimate from samples, and includes anything else using the GPU at the time.
@@ -276,3 +277,9 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** Krish wants people to be able to use it, but not to build on it and sell it.
 - **What it means:** the project is "source-available", not "open source", so the docs never call it open source.
 - **Considered:** MIT and Apache-2.0 (both allow selling), PolyForm Shield (companies may use it at work; only competing products are banned), no license at all (nobody may use it).
+
+### D51. Android runs in Termux, set up by a script
+- **Chose:** `scripts/termux-setup.sh` installs TOTO on a phone. Python, Ollama and `rpds-py` come from Termux's packages, `pydantic-core` is built on the phone from the exact version and sha256 in `uv.lock`, and the rest comes from PyPI. TOTO leaves out `huggingface-hub` and `cryptography` on Android, because a worker doesn't need them.
+- **Why:** PyPI has no Android builds of the parts written in Rust, and `uv sync` tries to build all of them, which takes long and often runs a phone out of memory. This way there is one build.
+- **How it was tested (2026-12-22):** in a container from Termux's official image, built with the same script. It ran `granite4.2:3b` on the CPU (10.6 tokens/s with 6 threads of a Ryzen 7 7840HS), paired over TLS, wrote one job of four, and the run passed. It was also cut off mid-job twice, and both runs still finished. That shows TOTO works with Android's packages. It says nothing about a phone's speed, memory or battery limits.
+- **Considered:** an Android app (far too much for now), a full Linux inside Termux with `proot-distro` (ready-made packages, but slower and larger), and an online phone emulator (someone else's computer, and it can't join the Wi-Fi).

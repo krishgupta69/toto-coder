@@ -73,7 +73,7 @@ Done when: anyone can rerun the numbers with one command.
 
 Done when: two machines on one Wi-Fi finish a benchmark task together, and unplugging a worker mid-job still ends in a finished run. Save `docs/demos/day5.mp4`.
 
-So far (2026-12-21): two worker processes on one computer finish a 4-job run after one is killed mid-job (tests/test_net_swarm.py), and a Docker container as a second device paired, took the coordinator's model, lost its network mid-job and rejoined, and the run passed. Still to do: a real second device (Krish's Android phone, docs/DEVICES.md) and the demo clip.
+So far (2026-12-21): two worker processes on one computer finish a 4-job run after one is killed mid-job (tests/test_net_swarm.py), and a Docker container as a second device paired, took the coordinator's model, lost its network mid-job and rejoined, and the run passed. On 2026-12-22 an Android (Termux) container with its own `granite4.2:3b` wrote one job of a 4-job run that passed, and two runs finished after it was cut off mid-job (D51). Still to do: a real second device (Krish's Android phone, docs/DEVICES.md) and the demo, which will be an animation (Krish, 2026-12-22).
 
 ## Day 6: Specialists and PR agent
 

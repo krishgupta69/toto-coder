@@ -2,3 +2,6 @@
 .githooks/* text eol=lf
 # Benchmark projects must be the same on every system.
 benchmarks/tasks/** text eol=lf
+# These run on Linux and Android, also when the image is built on Windows.
+*.sh text eol=lf
+*.Dockerfile text eol=lf
