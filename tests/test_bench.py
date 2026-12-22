@@ -153,7 +153,7 @@ async def test_a_benchmark_runs_both_modes_and_measures_them(
     assert "| Hidden tests passed | 2/4 (50%) | 2/4 (50%) |" in text
     assert "| one | feature | 2/2 (100%) | 2/2 (100%) |" in text
     assert "TOTO and the baseline passed the same number of runs, out of 4 each." in text
-    assert "No run connected to anything outside" in text
+    assert "TOTO connected to nothing outside" in text
 
 
 def test_connections_outside_this_network_are_counted() -> None:

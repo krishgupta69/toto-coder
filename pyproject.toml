@@ -1,6 +1,6 @@
 [project]
 name = "toto-coder"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Team Of Tiny Offline coders: small local AI models that write code together on the devices you own."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"

@@ -22,7 +22,7 @@ Every number, including the tasks TOTO fails, is in [RESULTS.md](RESULTS.md).
 
 - It suits small, specific changes to small projects. Read every branch before you merge it.
 - It needs git, uv, Ollama and Docker. An 8 GB GPU is comfortable; without one it's slow.
-- Several devices were tested on one computer, with Docker containers as the other devices, not yet on separate real machines or a real phone.
+- Sharing jobs was tested on one computer, with Docker containers as the other devices, one of them with Android's Termux packages and its own model. It hasn't been tried on a second real computer or a real phone yet.
 - [SECURITY.md](SECURITY.md) lists the risks that are still open.
 
 ## License

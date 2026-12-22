@@ -631,7 +631,7 @@ def render_results(record: Record) -> str:
         _row("Median tokens", by_mode, lambda rs: f"{_median([_tokens(r) for r in rs]):,.0f}"),
         _row("Jobs per run", by_mode, lambda rs: f"{_mean([r.jobs for r in rs]):.1f}"),
         _row("Tries per job", by_mode, _tries_per_job),
-        _row("Cloud calls", by_mode, lambda rs: str(sum(r.cloud_calls for r in rs))),
+        _row("Cloud calls by TOTO", by_mode, lambda rs: str(sum(r.cloud_calls for r in rs))),
         _row("GPU energy per run", by_mode, lambda rs: _energy([r.gpu_wh for r in rs])),
         _row("CPU energy per run", by_mode, lambda rs: _energy([r.cpu_wh for r in rs])),
         "",
@@ -716,7 +716,8 @@ def _findings(
     findings += [_variant_finding(mode, by_mode, on_unseen) for mode in extra]
     calls = sum(r.cloud_calls for results in by_mode.values() for r in results)
     findings.append(
-        "- No run connected to anything outside this computer and its network."
+        "- TOTO connected to nothing outside this computer and its network. (Measured in TOTO's "
+        "own process. Ollama is a separate program that looks for its own updates.)"
         if not calls
         else f"- {calls} connections went outside this network. That is a bug."
     )

@@ -6,6 +6,8 @@ You describe a change. A planner model splits it into small jobs, small models w
 
 > **Early version (v0.1).** It handles small, well-described changes to small projects. It doesn't replace a large cloud model, and the numbers below show where it fails.
 
+**Why?** Cloud coding tools send your code to someone else's computer and charge for every token. Many people already own hardware that can run a small model: a gaming laptop, an old laptop, a phone. TOTO puts them to work together, so coding help stays private, has no token bill and works offline.
+
 ## How it works
 
 1. **Plan.** The model reads a short summary of your repo and writes a list of jobs: which files each one may change, what it depends on and how to check it. Python code validates the plan before anything runs.
@@ -36,7 +38,7 @@ Eleven small coding tasks, three runs each, judged by hidden tests the models ne
 | Hidden tests passed | 22 of 33 | 25 of 33 |
 | Passed, on the 5 tasks never used to tune the prompts | 8 of 15 | 12 of 15 |
 | Median time | 44 s | 51 s |
-| Cloud calls | 0 | 0 |
+| Cloud calls by TOTO | 0 | 0 |
 <!-- results:end -->
 
 Measured with `qwen3.5:9b` on a laptop with an 8 GB RTX 4060. Small models vary from run to run, so a gap of one or two runs can be chance. Every task, including the ones TOTO fails, is in [docs/RESULTS.md](docs/RESULTS.md), and `uv run toto bench --repeat 3` measures it again on your computer.
@@ -99,7 +101,7 @@ It finds your main computer, shows a fingerprint to compare and asks for a 6-dig
 
 ## Privacy and safety
 
-- **Nothing is uploaded.** The only internet use is downloading models. After that TOTO works offline.
+- **Nothing is uploaded.** TOTO uses the internet only to download models, and works offline after that. Ollama is a separate program that looks for its own updates; `OLLAMA_NO_CLOUD=1` turns off its cloud features.
 - **Generated code runs only in the sandbox:** no network, no access to your files, and limits on time and memory.
 - **Traffic between devices is encrypted**, and each device pairs once with a code.
 
@@ -109,7 +111,7 @@ It finds your main computer, shows a fingerprint to compare and asks for a 6-dig
 
 - It does best with small, specific requests. Ask for one feature, not an app.
 - Checks run Python tests, look for mistakes in Python code, and make sure HTML, CSS and JSON files are well formed. JavaScript and other languages have no checks of their own yet.
-- Speed with several devices hasn't been measured on real hardware yet.
+- Sharing jobs was tested on one computer, with Docker containers as the other devices. One of them ran Android's Termux packages and its own model. It hasn't been tried on a second real computer or a real phone yet, so there are no speed numbers for several devices.
 
 ## Roadmap
 
