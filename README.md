@@ -139,7 +139,7 @@ Planned, roughly in this order:
 - [docs/RESULTS_FEATURES.md](docs/RESULTS_FEATURES.md): two features that didn't help, and the numbers that show it
 - [CHANGELOG.md](CHANGELOG.md): what changed
 
-To work on TOTO itself, run `git config core.hooksPath .githooks` once, then `uv run pytest`. The tests need no model and no GPU. `index.html` is the project's landing page: one static file with no build step.
+To work on TOTO itself, run `git config core.hooksPath .githooks` once, then `uv run pytest`. The tests need no model and no GPU. `index.html` is the project's landing page: one static page with its film and pictures in `assets/`, and no build step.
 
 ## License
 

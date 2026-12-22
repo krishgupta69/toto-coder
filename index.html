@@ -1,14 +1,21 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- One switch: data-release="soon" while the GitHub repo is private, "out" once it is public. -->
+<html lang="en" data-release="soon">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TOTO Coder | Team Of Tiny Offline coders</title>
-<meta name="description" content="TOTO Coder turns the laptops, phones and PCs on your Wi-Fi into one coding team. Small AI models, running on your own hardware. No cloud, no token bill. Releasing soon.">
+<meta name="description" content="TOTO Coder turns the laptops, phones and PCs on your Wi-Fi into one coding team. Small AI models, running on your own hardware. No cloud, no token bill.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="TOTO Coder | Team Of Tiny Offline coders">
-<meta property="og:description" content="Small AI models on the devices you already own, coding together over your own Wi-Fi. Releasing soon.">
+<meta property="og:description" content="Small AI models on the devices you already own, coding together over your own Wi-Fi. No cloud, no token bill.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://totocoder.netlify.app/">
+<meta property="og:image" content="https://totocoder.netlify.app/assets/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TOTO Coder, Team Of Tiny Offline coders, with a still from the film: a street made of falling green code">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='42' text-anchor='middle' fill='%2300FF41'%3ET%3C/text%3E%3C/svg%3E">
 
 <!-- Fonts: Tiro Devanagari Sanskrit (Sanskrit + display), Archivo (text), JetBrains Mono (code only) -->
@@ -236,6 +243,31 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
 .soon .lede{margin:22px auto 0;font-size:18px}
 .soon-gh{margin-top:28px}
 
+/* ---------- Release switch ---------- */
+[data-release="soon"] .when-out,[data-release="out"] .when-soon{display:none!important}
+
+/* ---------- Film ---------- */
+.film .wide{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:clamp(32px,6vw,96px)}
+.film-frame{width:min(400px, 100%, calc(80vh * 9 / 16));justify-self:end;border:1px solid var(--line);border-radius:18px;
+  overflow:hidden;background:#000;box-shadow:0 0 80px rgba(0,255,65,.14)}
+.film video{display:block;width:100%;height:auto;aspect-ratio:9 / 16;background:#000}
+.film .fine{margin-top:22px;font-size:14px;line-height:1.55;color:var(--ash);max-width:52ch}
+.film .fine a,.results .fine a{color:var(--bone);text-underline-offset:3px}
+
+/* ---------- Results ---------- */
+.score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,32px);margin-top:clamp(28px,4vh,44px);
+  border-block:1px solid var(--line);padding-block:clamp(22px,3vh,32px)}
+.score dt{color:var(--ash);font-size:15px;line-height:1.45}
+.score dd{margin:0 0 8px;font-family:var(--serif);font-size:clamp(34px,4.6vw,60px);line-height:1;color:var(--matrix);white-space:nowrap}
+.score div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.results .fine{margin-top:22px;color:var(--ash)}
+
+/* ---------- Install ---------- */
+.install{width:min(640px,100%);margin:36px auto 0;text-align:left;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.84);
+  padding:18px 20px;overflow-x:auto;font-family:var(--mono);font-size:14px;line-height:1.9;color:var(--bone)}
+.install code{font:inherit;white-space:pre}
+.install .c{color:var(--ash)}
+
 /* ---------- Footer ---------- */
 .foot{width:var(--wide);margin-inline:auto;padding:56px 0 40px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;
   justify-content:space-between;gap:16px 32px;color:var(--ash);font-size:15px}
@@ -246,6 +278,9 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
 
 /* ---------- Small screens ---------- */
 @media (max-width: 760px){
+  .film .wide{grid-template-columns:1fr}
+  .film-frame{justify-self:center}
+  .score{grid-template-columns:1fr}
   .nav nav a:not(.btn):not(.status){display:none}
   .prompt{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .prompt input{grid-column:1 / -1}
@@ -278,10 +313,11 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
 <header class="nav">
   <a class="brand" href="#top">TOTO Coder</a>
   <nav aria-label="Main">
+    <a href="#film">Film</a>
     <a href="#demo">See a run</a>
     <a href="#how">How it works</a>
-    <a href="https://github.com/krishgupta69/toto-coder" target="_blank" rel="noopener">GitHub</a>
-    <a class="status" href="#soon">Releasing soon</a>
+    <a class="when-out" href="https://github.com/krishgupta69/toto-coder" target="_blank" rel="noopener">GitHub</a>
+    <a class="status" href="#get"><span class="when-soon">Releasing soon</span><span class="when-out">v0.1 is out</span></a>
   </nav>
 </header>
 
@@ -301,10 +337,26 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
       </h1>
       <p class="hero-copy">Small AI models on the laptops, phones and PCs you already own, coding together over your Wi-Fi. <strong>No cloud. No token bill.</strong></p>
       <div class="hero-cta">
-        <p class="release"><span class="release-dot" aria-hidden="true"></span>Releasing soon</p>
+        <a class="btn" href="#film">Watch the film</a>
         <a class="btn btn-ghost" href="#demo">See a run</a>
       </div>
       <p class="hint" aria-hidden="true">Scroll</p>
+    </div>
+  </section>
+
+  <section class="film" id="film" aria-labelledby="film-title">
+    <div class="wide">
+      <div class="scrim">
+        <h2 id="film-title">There is no cloud. Just someone else's computers.</h2>
+        <p class="lede">You ask an AI for code. Where does your code go? A 69-second film about that question, and about keeping it at home.</p>
+        <p class="fine">It's an animation, not a recording of the tool. The pictures, voices and music were all made on one laptop. The 86% is <a href="https://menlovc.com/perspective/2026-the-state-of-enterprise-ai/" target="_blank" rel="noopener">an estimate by Menlo Ventures</a> of what US businesses spend on AI model APIs in 2026. The prices are <a href="https://claude.com/pricing" target="_blank" rel="noopener">real monthly plans</a>, checked in December 2026.</p>
+      </div>
+      <div class="film-frame">
+        <video controls playsinline preload="none" poster="assets/film-poster.jpg" width="720" height="1280" aria-label="The TOTO Coder film, 69 seconds, with sound and captions">
+          <source src="assets/film.mp4" type="video/mp4">
+          <a href="assets/film.mp4">Watch the film (MP4)</a>
+        </video>
+      </div>
     </div>
   </section>
 
@@ -330,7 +382,7 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
     <div class="wide">
       <div class="demo-head">
         <h2 id="demo-title">Watch one request get built</h2>
-        <p class="lede">A simulated run that shows how jobs move between devices. TOTO Coder is still in development.</p>
+        <p class="lede">A simulation of how jobs move between devices. Press the button and watch one computer's work go to four.</p>
       </div>
 
       <div class="board">
@@ -352,17 +404,17 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
 
           <div class="workers">
             <div class="node" id="n-laptop" style="--c:var(--c-py)">
-              <div class="node-head"><span class="led"></span><span class="node-name">Your laptop</span><span class="node-role">Python model</span></div>
+              <div class="node-head"><span class="led"></span><span class="node-name">Your laptop</span><span class="node-role">Small model, writes code</span></div>
               <span class="node-state">Ready</span>
               <span class="node-bar"><i></i></span>
             </div>
             <div class="node" id="n-thinkpad" style="--c:var(--c-html)">
-              <div class="node-head"><span class="led"></span><span class="node-name">Old ThinkPad, 8 GB</span><span class="node-role">HTML and CSS models</span></div>
+              <div class="node-head"><span class="led"></span><span class="node-name">Old ThinkPad, 8 GB</span><span class="node-role">Smaller model, writes code</span></div>
               <span class="node-state">Ready</span>
               <span class="node-bar"><i></i></span>
             </div>
             <div class="node" id="n-phone" style="--c:var(--c-docs)">
-              <div class="node-head"><span class="led"></span><span class="node-name">Phone</span><span class="node-role">Docs model</span></div>
+              <div class="node-head"><span class="led"></span><span class="node-name">Phone</span><span class="node-role">Tiny model, small files</span></div>
               <span class="node-state">Ready</span>
               <span class="node-bar"><i></i></span>
             </div>
@@ -372,7 +424,7 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
               <span class="node-bar"><i></i></span>
             </div>
             <div class="node is-off" id="n-friend" style="--c:var(--c-py)">
-              <div class="node-head"><span class="led"></span><span class="node-name">Friend's PC</span><span class="node-role">Python model, lent for 2 hours</span></div>
+              <div class="node-head"><span class="led"></span><span class="node-name">Friend's PC</span><span class="node-role">Joins with a 6-digit code</span></div>
               <span class="node-state">Not connected</span>
               <span class="node-bar"><i></i></span>
             </div>
@@ -392,9 +444,9 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
       <h2 id="how-title">How it works</h2>
       <ol class="steps">
         <li><span class="n" aria-hidden="true">1</span><div><h3>Plan</h3><p>You describe what you want. The planner, the biggest model your devices can run, splits it into small jobs and works out which ones depend on each other.</p></div></li>
-        <li><span class="n" aria-hidden="true">2</span><div><h3>Assign</h3><p>Each job goes to a specialist model for HTML, CSS, Python, tests or docs, on whichever device is free.</p></div></li>
-        <li><span class="n" aria-hidden="true">3</span><div><h3>Build</h3><p>Tiny models write the code at the same time, each on its own device. Only the job and the finished code travel over your Wi-Fi.</p></div></li>
-        <li><span class="n" aria-hidden="true">4</span><div><h3>Check</h3><p>Tests run on every change. A failed job goes back with the error attached, and the PR agent keeps a list of past mistakes so they don't happen again.</p></div></li>
+        <li><span class="n" aria-hidden="true">2</span><div><h3>Assign</h3><p>Each job goes to a free device with a small model that can handle it. Two jobs never edit the same file at once.</p></div></li>
+        <li><span class="n" aria-hidden="true">3</span><div><h3>Build</h3><p>Small models write the code at the same time, each on its own device. Only the job, the files it needs and the finished code cross your Wi-Fi, encrypted.</p></div></li>
+        <li><span class="n" aria-hidden="true">4</span><div><h3>Check</h3><p>Every change is tested in a sandbox with no internet and no access to your files. A failed job goes back with the error attached, for up to three tries. You get a new git branch to read. Your own files aren't touched.</p></div></li>
       </ol>
     </div>
   </section>
@@ -407,21 +459,43 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
         <thead><tr><th scope="col">Device</th><th scope="col">What it does</th></tr></thead>
         <tbody>
           <tr><th scope="row">Your main laptop</th><td>Runs the planner and reviews the final code</td></tr>
-          <tr><th scope="row">An old laptop with 8 GB</th><td>Writes HTML and CSS with a small model</td></tr>
-          <tr><th scope="row">A friend's PC on the same Wi-Fi</th><td>Takes Python jobs while they lend it to you</td></tr>
-          <tr><th scope="row">Your phone</th><td>Writes docs and tidies formatting</td></tr>
-          <tr><th scope="row">A laptop too old for AI</th><td>Runs tests and builds</td></tr>
+          <tr><th scope="row">An old laptop with 8 GB</th><td>Writes code with a smaller model</td></tr>
+          <tr><th scope="row">A friend's PC on the same Wi-Fi</th><td>Takes jobs while it's connected, and joins with a 6-digit code</td></tr>
+          <tr><th scope="row">An Android phone</th><td>Writes small files with a tiny model (experimental)</td></tr>
+          <tr><th scope="row">A laptop too old for AI</th><td>Runs the tests, if it can run Docker</td></tr>
         </tbody>
       </table>
+      <p class="lede">So far this has been tested on one gaming laptop, with Docker containers standing in for the other devices. A real phone and a second computer come next.</p>
     </div>
   </section>
 
-  <section class="soon" id="soon" aria-labelledby="soon-title">
+  <section class="results" id="results" aria-labelledby="results-title">
+    <div class="col scrim">
+      <h2 id="results-title">Is it any good? For now, it's a tie.</h2>
+      <p class="lede">Eleven small coding tasks, three runs each, judged by hidden tests the models never see. The rival is the same model doing the whole request alone.</p>
+      <dl class="score">
+        <div><dt>test runs passed by TOTO</dt><dd>23 of 33</dd></div>
+        <div><dt>passed by one model alone</dt><dd>23 of 33</dd></div>
+        <div><dt>calls to the cloud</dt><dd>0</dd></div>
+      </dl>
+      <p class="fine">Splitting the work didn't raise the score, and it took slightly longer: 56 seconds against 52. What you get is a checked plan, tests on every change, a separate branch and help from your other devices. Measured with <span lang="en">qwen3.5:9b</span> on a laptop with an 8 GB RTX 4060. <a class="when-out" href="https://github.com/krishgupta69/toto-coder/blob/main/docs/RESULTS.md" target="_blank" rel="noopener">Every task, including the ones it fails</a></p>
+    </div>
+  </section>
+
+  <section class="soon" id="get" aria-labelledby="soon-title">
     <div class="col scrim">
       <p class="term" aria-hidden="true"><span class="term-p">$</span> <span class="term-cmd" data-type="toto release">toto release</span></p>
-      <h2 id="soon-title" class="soon-title">Releasing soon<span class="cursor" aria-hidden="true"></span></h2>
-      <p class="lede">TOTO Coder is being built in public, one device at a time.</p>
-      <a class="btn btn-ghost soon-gh" href="https://github.com/krishgupta69/toto-coder" target="_blank" rel="noopener">Follow the build on GitHub</a>
+      <h2 id="soon-title" class="soon-title"><span class="when-soon">Releasing soon</span><span class="when-out">v0.1 is out</span><span class="cursor" aria-hidden="true"></span></h2>
+      <p class="lede when-soon">The first version is built and tested. The code goes public soon.</p>
+      <div class="when-out">
+        <p class="lede">An early version for small, well-described changes. You need git, uv, Ollama and Docker. An 8 GB GPU is comfortable, and without one it's slow.</p>
+        <pre class="install" tabindex="0" aria-label="Install commands"><code>git clone https://github.com/krishgupta69/toto-coder.git
+cd toto-coder
+uv sync
+uv run toto scan   <span class="c"># shows which model fits your computer</span></code></pre>
+        <a class="btn soon-gh" href="https://github.com/krishgupta69/toto-coder#install" target="_blank" rel="noopener">Install it from GitHub</a>
+        <p class="lede">Free for any noncommercial use. You may not sell it, or anything built on it.</p>
+      </div>
     </div>
   </section>
 </main>
@@ -429,12 +503,12 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
 <footer class="foot">
   <div>
     <p class="foot-mark">TOTO Coder</p>
-    <p>Team Of Tiny Offline coders. Built in public, 2026.</p>
+    <p>Team Of Tiny Offline coders. Made in 2026.</p>
   </div>
   <ul>
-    <li><a href="https://github.com/krishgupta69/toto-coder" target="_blank" rel="noopener">GitHub</a></li>
-    <li><a href="#">X</a></li>
-    <li><a href="#">Instagram</a></li>
+    <li><a href="#film">Film</a></li>
+    <li><a href="#results">Results</a></li>
+    <li class="when-out"><a href="https://github.com/krishgupta69/toto-coder" target="_blank" rel="noopener">GitHub</a></li>
   </ul>
 </footer>
 
@@ -755,7 +829,7 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
     bar.style.transition = `transform ${reduce ? 200 : ms}ms linear`; bar.style.transform = 'scaleX(1)';
     await wait(ms);
   }
-  const TAG = { plan: 'Planner', py: 'Python', html: 'HTML', css: 'CSS', docs: 'Docs', test: 'Tests', pr: 'PR agent' };
+  const TAG = { plan: 'Planner', py: 'Python', html: 'HTML', css: 'CSS', docs: 'Docs', test: 'Tests', pr: 'Review' };
   function log(kind, text) {
     const empty = logEl.querySelector('.empty'); if (empty) empty.remove();
     const li = document.createElement('li');
@@ -824,7 +898,7 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
     log('plan', 'Sent the failure back to Python with the error attached');
     await job(fixer, 'py', 'api/email.py', 'Fixing', 1300, friend ? "Friend's PC" : 'Your laptop');
     setState(fixer, 'Done', 'done');
-    log('pr', 'Added to the mistakes list: save the user before sending email');
+    log('pr', 'Wrote the mistake down: save the user before sending email');
     await travel('old', '12 tests', 'test');
     await work('old', 'Running 12 tests', 1100);
     setState('old', '12 of 12 passed', 'done');
@@ -832,8 +906,8 @@ h3{font-family:var(--sans);font-size:19px;font-weight:600;line-height:1.3}
     await travel('old', 'results', 'test', true, 520);
 
     await work('plan', 'Reviewing the changes', 1100);
-    setState('plan', 'Ready to merge', 'done');
-    log('plan', 'Reviewed the changes. Ready to merge.');
+    setState('plan', 'On a new branch for you', 'done');
+    log('plan', 'Reviewed the changes. They wait on a new branch for you to read.');
     summary.textContent = `Done on ${friend ? 5 : 4} devices. 12 of 12 tests passing. 0 requests to the cloud.${friend ? ' The two Python jobs ran side by side.' : ''}`;
 
     runBtn.textContent = 'Run again';

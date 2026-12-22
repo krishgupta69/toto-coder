@@ -297,3 +297,10 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Numbers in it:** 23 of 33 test runs and 0 cloud calls come from `docs/RESULTS.md`. The market share (86% for two companies) is an outside estimate and is marked as one on screen. The prices come from an official price page. All sources are in `docs/demos/film/README.md`. The film names no company.
 - **Considered:** recording a run on real devices (still useful once a real phone and a second computer have been tested), and an online voice service (it would break the point of the project).
 - **Size:** the repo gets the 28 MB copy, not the 67 MB one, because GitHub warns above 50 MB and git keeps every version for good.
+
+### D54. The landing page is uploaded by hand and has one release switch
+- **Chose:** upload only `index.html` and `assets/` to Netlify, first as a draft, then publish that same draft. The page has one setting, `data-release` on the `<html>` tag: `soon` hides every GitHub link and the install steps, `out` shows them.
+- **Why:** the repo is private, so a GitHub link leads visitors to an error page. One switch means launch day is a one-word change that has already been tested.
+- **Why not connect Netlify to GitHub:** every push would go live at once, and Netlify would serve the whole repo folder, private notes included, unless it was set up with care.
+- **What the page says:** the tie (23 of 33 for both), the tests on one laptop only, and that the film is an animation. Claims from before the build that v0.1 doesn't meet were removed.
+- **Size:** the page uses a 15.5 MB copy of the film, loaded only when someone presses play.
