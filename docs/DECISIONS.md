@@ -283,3 +283,10 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** PyPI has no Android builds of the parts written in Rust, and `uv sync` tries to build all of them, which takes long and often runs a phone out of memory. This way there is one build.
 - **How it was tested (2026-12-22):** in a container from Termux's official image, built with the same script. It ran `granite4.2:3b` on the CPU (10.6 tokens/s with 6 threads of a Ryzen 7 7840HS), paired over TLS, wrote one job of four, and the run passed. It was also cut off mid-job twice, and both runs still finished. That shows TOTO works with Android's packages. It says nothing about a phone's speed, memory or battery limits.
 - **Considered:** an Android app (far too much for now), a full Linux inside Termux with `proot-distro` (ready-made packages, but slower and larger), and an online phone emulator (someone else's computer, and it can't join the Wi-Fi).
+
+### D52. v0.1.0 ships with a tied benchmark
+- **Chose:** tag v0.1.0. The rule was fixed before the final run: all 66 runs finish, TOTO makes no cloud calls, and TOTO passes at least as many hidden tests as one model alone. The result was 23 of 33 for both, so it passed the rule with nothing to spare.
+- **What it means:** on these small tasks, splitting the work did not raise the pass rate. Earlier versions were ahead (25 against 22 on Day 4, 26 against 21 on Day 6), so the difference between runs is as large as the gap we hoped to measure. The README says it was a tie and makes no claim that TOTO scores higher.
+- **Weak spots:** `parse-duration` failed in all 6 runs, and TOTO did worse than one model on `extract-helper` and `fix-batches`, by one run each.
+- **Also considered:** running it again until TOTO is ahead (that is picking the result we like), or adding all three runs together (they measured different versions).
+- **Next:** more and larger tasks, where splitting has more to offer, before claiming any gain in quality.

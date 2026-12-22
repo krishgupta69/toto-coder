@@ -90,13 +90,13 @@ Result (2026-12-22): neither the specialist profiles nor the PR agent helped, so
 
 ## Day 7: Ship v0.1
 
-- [ ] Re-run `toto bench` on the final build and update `docs/RESULTS.md`
-- [ ] README: what TOTO Coder does, install, quick start, the results table, the demo clips
+- [x] Re-run `toto bench` on the final build and update `docs/RESULTS.md`
+- [ ] README: what TOTO Coder does, install, quick start, the results table (done); the demo clips (waiting for a recording)
 - [ ] 60-second demo video: one request built by several devices, tests passing, "0 requests to the cloud"
-- [ ] `CHANGELOG.md` for v0.1.0, tag `v0.1.0`, GitHub release
-- [ ] Ask Krish before touching `index.html` (for example, adding the demo video or results to the landing page)
+- [ ] `CHANGELOG.md` for v0.1.0 and the tag `v0.1.0` (done); a GitHub release (waits until Krish makes the repo public)
+- [x] Not touched: ask Krish before touching `index.html` (for example, adding the demo video or results to the landing page)
 
-Done when: a fresh clone + `uv sync` + `toto scan` + `toto run` works on a second machine by following only the README.
+Done when: a fresh clone + `uv sync` + `toto scan` + `toto run` works on a second machine by following only the README. (Works from a fresh clone on the first laptop. Not tried on a second machine yet.)
 
 ---
 

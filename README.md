@@ -35,13 +35,13 @@ Eleven small coding tasks, three runs each, judged by hidden tests the models ne
 <!-- results:start -->
 | | One model alone | TOTO |
 |---|---|---|
-| Hidden tests passed | 22 of 33 | 25 of 33 |
-| Passed, on the 5 tasks never used to tune the prompts | 8 of 15 | 12 of 15 |
-| Median time | 44 s | 51 s |
+| Hidden tests passed | 23 of 33 | 23 of 33 |
+| Passed, on the 5 tasks never used to tune the prompts | 11 of 15 | 11 of 15 |
+| Median time | 52 s | 56 s |
 | Cloud calls by TOTO | 0 | 0 |
 <!-- results:end -->
 
-Measured with `qwen3.5:9b` on a laptop with an 8 GB RTX 4060. Small models vary from run to run, so a gap of one or two runs can be chance. Every task, including the ones TOTO fails, is in [docs/RESULTS.md](docs/RESULTS.md), and `uv run toto bench --repeat 3` measures it again on your computer.
+Measured with `qwen3.5:9b` on a laptop with an 8 GB RTX 4060. In this run it was a tie: splitting the work passed as many hidden tests as one model doing everything, and took slightly longer. Two earlier versions of TOTO were 3 and 5 runs ahead on the same tasks. Small models vary from run to run, so don't expect better results than one model alone. What TOTO adds is a checked plan, tests for every change, a separate branch and help from your other devices. Every task, including the ones TOTO fails, is in [docs/RESULTS.md](docs/RESULTS.md), and `uv run toto bench --repeat 3` measures it again on your computer.
 
 ## Install
 

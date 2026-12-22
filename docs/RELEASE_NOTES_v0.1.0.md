@@ -13,8 +13,15 @@ The first version of TOTO Coder: a coding tool that runs small AI models on your
 ## Results
 
 <!-- results:start -->
-To be filled in from the final benchmark run.
+| | One model alone | TOTO |
+|---|---|---|
+| Hidden tests passed | 23 of 33 | 23 of 33 |
+| Passed, on the 5 tasks never used to tune the prompts | 11 of 15 | 11 of 15 |
+| Median time | 52 s | 56 s |
+| Cloud calls by TOTO | 0 | 0 |
 <!-- results:end -->
+
+In this run it was a tie: splitting the work passed as many hidden tests as one model doing everything, and took slightly longer. Two earlier versions of TOTO were 3 and 5 runs ahead on the same tasks.
 
 Every number, including the tasks TOTO fails, is in [RESULTS.md](RESULTS.md).
 
