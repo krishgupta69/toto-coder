@@ -25,6 +25,7 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - The run report says which device wrote each job.
 - Everything between devices is encrypted. The worker shows the coordinator's fingerprint to compare before you type the pairing code.
 - A license: PolyForm Noncommercial 1.0.0.
+- A README with what TOTO does, how to install it, a quick start, results and limits.
 - Specialist profiles for html, css, js, python, tests and docs in `toto/specialists/`, a PR agent that reviews each job's change and the whole change, and a mistakes log in `.toto/mistakes.jsonl`. Each is switched in `[features]` and stays off until the benchmark shows it helps.
 - `toto bench --specialists on|off --review on|off --mistakes on|off`, and `--compare-features` to run TOTO with each mix side by side.
 - `toto bench` saves each finished run as it goes, and `toto bench --resume` carries on a benchmark that stopped.
