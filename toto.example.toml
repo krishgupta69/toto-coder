@@ -78,7 +78,7 @@ context = 8192
 # lease_timeout_s = 180     A job comes back if its device hasn't said it's still on it for this long.
 # heartbeat_s = 10          How often workers say they're still there. 3 missed: the device is lost.
 
-# Parts of TOTO that are switched on only when the benchmark shows they help. docs/RESULTS.md
+# Parts of TOTO that are switched on only when the benchmark shows they help. docs/RESULTS_FEATURES.md
 # has the numbers; `toto bench --compare-features` measures them again.
 [features]
 # specialists = false       Each job gets its specialist's rules and example from toto/specialists/.

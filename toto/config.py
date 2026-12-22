@@ -108,7 +108,7 @@ class NetworkSettings(BaseModel):
 
 
 class FeatureSettings(BaseModel):
-    """Parts of TOTO that are only on when the benchmark shows they help (docs/RESULTS.md)."""
+    """Parts of TOTO that are off until the benchmark shows they help: docs/RESULTS_FEATURES.md."""
 
     model_config = ConfigDict(extra="forbid")
 
