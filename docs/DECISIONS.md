@@ -250,6 +250,8 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 ### D46. New features are off until the benchmark says they help
 - **Chose:** `[features]` in `toto.toml` switches specialists, the PR agent and the mistakes log. `toto bench --compare-features` runs TOTO with each mix of the first two next to the baseline, and a feature is switched on by default only if it passes more hidden tests without costing much more time.
 - **Why:** each feature costs tokens and time. Keeping one that doesn't help would make TOTO slower for nothing.
+- **Result (2026-12-22, 33 runs each):** plain TOTO passed 26, with the PR agent 24, with specialists 21, with both 22. On the tasks not used for tuning it was 14 of 15 against 10 of 15 for each of the others. The PR agent also made the median run 3.4 times as long. So all of them stay off by default. The code stays in, because a better reviewer model or a trained specialist can be measured the same way.
+- **Best guess at why:** a 9B model reviewing its own work asks for changes that weren't needed, and each extra change is another chance to break something. This is a guess: the benchmark shows that it happens, not why.
 
 ### D47. LoRA adapters wait for an adapter
 - **Chose:** not built yet. Loading an adapter per specialist only makes sense once one exists and beats its prompted base model on that specialist's tasks, and training was out of scope today.

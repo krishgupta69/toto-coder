@@ -2,7 +2,7 @@
 
 Seven days, one goal per day. A day is done only when its "Done when" checks pass. Tick boxes as you go.
 
-**Current day: 6** (Day 5's check on a real second device is still open)
+**Current day: 7** (Day 5's check on a real second device is still open)
 
 ## Rules for every day
 
@@ -77,14 +77,16 @@ So far (2026-12-21): two worker processes on one computer finish a 4-job run aft
 
 ## Day 6: Specialists and PR agent
 
-- [ ] Prompt profiles per specialist: html, css, js/ts, python, tests, docs (system prompt, examples, allowed file types)
-- [ ] Planner picks a specialist per job; scheduler routes to devices that have it
-- [ ] Workers can load `base model + LoRA adapter` per specialist (`llama-server --lora`); an adapter is used only if it beats the prompted base on that specialist's tasks
-- [ ] PR agent: reviews each job's diff and the final diff; problems become new jobs
-- [ ] `.toto/mistakes.jsonl`: every fixed failure saved as {pattern, bad, fix, specialist}; matching past mistakes added to worker prompts
+- [x] Prompt profiles per specialist: html, css, js/ts, python, tests, docs (system prompt, examples, allowed file types)
+- [x] Planner picks a specialist per job; scheduler routes to devices that have it
+- [ ] (waits until an adapter exists, D47) Workers can load `base model + LoRA adapter` per specialist (`llama-server --lora`); an adapter is used only if it beats the prompted base on that specialist's tasks
+- [x] PR agent: reviews each job's diff and the final diff; problems become new jobs
+- [x] `.toto/mistakes.jsonl`: every fixed failure saved as {pattern, bad, fix, specialist}; matching past mistakes added to worker prompts
 - [ ] Stretch: train one CSS adapter on Colab (see `training/README.md`), upload it, and load it on a worker
 
 Done when: `toto bench` runs with specialists on, and the results table shows the before and after.
+
+Result (2026-12-22): neither the specialist profiles nor the PR agent helped, so both stay off by default (docs/RESULTS.md, D46).
 
 ## Day 7: Ship v0.1
 
