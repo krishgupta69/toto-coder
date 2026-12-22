@@ -170,6 +170,7 @@ class Pairing(BaseModel):
     coordinator_name: str = Field(pattern=NAME)
     url: str
     device_id: str = Field(pattern=ID)
+    certificate: str = ""  # PEM: the only one this worker accepts (see `tls.py`)
 
 
 class PairingStore:
@@ -189,6 +190,8 @@ class PairingStore:
         if not details.exists():
             return None
         pairing = Pairing.model_validate_json(details.read_text(encoding="utf-8"))
+        if not pairing.certificate:
+            return None  # paired before connections were encrypted: pair again
         key = self._keyring_get(_account(pairing))
         key_file = self.folder / "key.txt"
         if key is None and key_file.exists():

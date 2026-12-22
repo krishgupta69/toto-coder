@@ -55,6 +55,8 @@ TaskGraph (planner output):
 
 Rules: ids unique and made of letters, digits, `-` and `_`; no cycles; `files` relative to the repo root, never a folder and never inside `.git` or `.toto`; every task has a check; a `pytest` check only uses tests that exist or that this job or an earlier one writes.
 
+Every connection is TLS 1.3 to a certificate the coordinator makes for itself; the worker remembers it when it pairs and accepts no other (D49).
+
 Pairing, once per device (`POST /pair`, the only unsigned request): the code from the coordinator's screen in, a device id and a 256-bit key out. After that every request is signed with the key and every reply is signed back (D35).
 
 Device registration (worker -> coordinator, `POST /register`):
@@ -150,6 +152,7 @@ base = "base"
 
 ## Security on the LAN
 
+- Everything between devices is encrypted with TLS 1.3 and the coordinator's own certificate, which a person compares by its fingerprint at the first pairing.
 - Pairing code once (6 digits, 5 minutes, one device, 5 tries), then a per-device key that never crosses the network again: requests and replies are signed with HMAC-SHA256, with a time and a nonce against replays.
 - The coordinator listens on its private home-network address only, never `0.0.0.0` unless the user sets it.
 - Workers only accept replies signed with their own key, so they only take jobs from the coordinator they paired with.

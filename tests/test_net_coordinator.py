@@ -46,16 +46,15 @@ async def running(tmp_path: Path) -> AsyncIterator[Running]:
 
 
 @pytest.fixture
-async def http() -> AsyncIterator[httpx.AsyncClient]:
-    async with http_client() as client:
+async def http(running: Running) -> AsyncIterator[httpx.AsyncClient]:
+    async with http_client(running.certificate) as client:
         yield client
 
 
-async def paired(running: Running, http: httpx.AsyncClient, tmp_path: Path) -> tuple[str, str]:
+async def paired(running: Running, tmp_path: Path) -> tuple[str, str]:
     code = running.coordinator.pairing.new()
-    pairing, key = await pair(
-        running.url, code, "laptop", PairingStore(tmp_path / "w", use_keyring=False), http
-    )
+    store = PairingStore(tmp_path / "w", use_keyring=False)
+    pairing, key = await pair(running.url, code, "laptop", store, running.certificate)
     return pairing.device_id, key
 
 
@@ -76,7 +75,7 @@ async def signed_post(
 async def test_requests_without_a_valid_signature_get_401(
     running: Running, http: httpx.AsyncClient, tmp_path: Path
 ) -> None:
-    device, key = await paired(running, http, tmp_path)
+    device, key = await paired(running, tmp_path)
     url = running.url
 
     unsigned = await http.post(url + "/register", content=REGISTRATION)
@@ -108,7 +107,7 @@ async def test_requests_without_a_valid_signature_get_401(
 async def test_a_recorded_request_cannot_be_sent_again(
     running: Running, http: httpx.AsyncClient, tmp_path: Path
 ) -> None:
-    device, key = await paired(running, http, tmp_path)
+    device, key = await paired(running, tmp_path)
     header, _ = sign_request(key, device, "POST", "/register", REGISTRATION.encode())
     headers = {"Authorization": header}
 
@@ -155,7 +154,7 @@ def test_a_pairing_code_expires() -> None:
 async def test_a_removed_device_is_shut_out(
     running: Running, http: httpx.AsyncClient, tmp_path: Path
 ) -> None:
-    device, key = await paired(running, http, tmp_path)
+    device, key = await paired(running, tmp_path)
 
     running.coordinator.store.remove("laptop")
     response, _ = await signed_post(http, running.url, device, key, "/register", REGISTRATION)
@@ -179,9 +178,7 @@ async def test_huge_bodies_are_refused_before_anything_reads_them(
     assert declared.status_code == streamed.status_code == 413
 
 
-async def test_the_model_endpoint_only_serves_models_named_in_the_config(
-    tmp_path: Path, http: httpx.AsyncClient
-) -> None:
+async def test_the_model_endpoint_only_serves_models_named_in_the_config(tmp_path: Path) -> None:
     sha = "a" * 64
     entry = {
         "backend": "gguf",
@@ -195,10 +192,13 @@ async def test_the_model_endpoint_only_serves_models_named_in_the_config(
     (tmp_path / "models" / sha / "small.gguf").write_bytes(b"GGUF weights")
     (tmp_path / "secret.txt").write_text("private", encoding="utf-8")
 
-    async with serving(
-        config, host="127.0.0.1", port=0, folder=tmp_path / "coordinator", announce=False
-    ) as up:
-        device, key = await paired(up, http, tmp_path)
+    async with (
+        serving(
+            config, host="127.0.0.1", port=0, folder=tmp_path / "coordinator", announce=False
+        ) as up,
+        http_client(up.certificate) as http,
+    ):
+        device, key = await paired(up, tmp_path)
 
         async def get(path: str) -> httpx.Response:
             header, _ = sign_request(key, device, "GET", path, b"")
@@ -237,7 +237,7 @@ async def test_a_worker_refuses_replies_its_coordinator_did_not_sign() -> None:
         return httpx.Response(200, json=lease, headers={SIGNATURE_HEADER: "f" * 64})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(fake_coordinator)) as http:
-        client = CoordinatorClient("http://192.168.1.9:47821", "d-000000000001", "ab" * 32, http)
+        client = CoordinatorClient("https://192.168.1.9:47821", "d-000000000001", "ab" * 32, http)
         with pytest.raises(Unpaired, match="isn't signed by the coordinator"):
             await client.call("POST", "/lease", None, Registration)
 

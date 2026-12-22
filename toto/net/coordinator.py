@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import socket
+import ssl
 import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
@@ -64,6 +65,7 @@ from toto.net.protocol import (
     ResultPost,
     Settings,
 )
+from toto.net.tls import TlsError, own_certificate
 from toto.sandbox import CheckResult, SandboxError, pack_project
 from toto.worker import JobInput, JobResult
 
@@ -541,6 +543,7 @@ class Running:
     coordinator: Coordinator
     url: str
     devices: NetworkDevices
+    certificate: str
 
 
 @contextlib.asynccontextmanager
@@ -556,19 +559,26 @@ async def serving(
 ) -> AsyncIterator[Running]:
     """Run the coordinator until the block ends. With `here`, this computer takes jobs too."""
     coordinator = Coordinator(config, folder)
+    try:
+        identity, certificate = own_certificate(coordinator.folder)
+    except TlsError as error:
+        raise NetworkError(str(error)) from error
     host = host or bind_address(config)
     port = config.network.port if port is None else port
     listener = _listen(host, port)
-    url = f"http://{_url_host(host)}:{listener.getsockname()[1]}"
-    server = _Server(
-        uvicorn.Config(
-            create_app(coordinator),
-            log_level="warning",
-            access_log=False,
-            lifespan="off",
-            server_header=False,
-        )
+    url = f"https://{_url_host(host)}:{listener.getsockname()[1]}"
+    options = uvicorn.Config(
+        create_app(coordinator),
+        log_level="warning",
+        access_log=False,
+        lifespan="off",
+        server_header=False,
+        ssl_certfile=identity,
     )
+    options.load()
+    assert options.ssl is not None  # set because there is a certificate
+    options.ssl.minimum_version = ssl.TLSVersion.TLSv1_3
+    server = _Server(options)
     tasks = [asyncio.create_task(server.serve(sockets=[listener]), name="coordinator")]
     tasks.append(asyncio.create_task(_sweep(coordinator.book), name="sweeper"))
     if here is not None:
@@ -586,7 +596,7 @@ async def serving(
             from toto.net.discovery import Announcement  # noqa: PLC0415 - zeroconf is slow to load
 
             announcement = await Announcement.start(coordinator, host, listener.getsockname()[1])
-        yield Running(coordinator, url, NetworkDevices(coordinator.book))
+        yield Running(coordinator, url, NetworkDevices(coordinator.book), certificate)
     finally:
         if announcement:
             await announcement.stop()

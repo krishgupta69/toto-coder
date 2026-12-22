@@ -21,7 +21,7 @@ from toto.devices import LocalDevices
 from toto.models.client import FakeModelClient
 from toto.net.coordinator import Running, serving
 from toto.net.pairing import PairingStore
-from toto.net.worker_daemon import http_client, pair
+from toto.net.worker_daemon import pair
 from toto.run import run
 from toto.sandbox import CheckResult
 
@@ -86,8 +86,8 @@ async def start_worker(
     running: Running, folder: Path, mode: str, processes: list[subprocess.Popen[bytes]]
 ) -> subprocess.Popen[bytes]:
     code = running.coordinator.pairing.new()
-    async with http_client() as http:
-        await pair(running.url, code, folder.name, PairingStore(folder, use_keyring=False), http)
+    store = PairingStore(folder, use_keyring=False)
+    await pair(running.url, code, folder.name, store, running.certificate)
     log = (folder / "log.txt").open("wb")
     process = subprocess.Popen(
         [sys.executable, str(HELPER), str(folder), mode], stdout=log, stderr=subprocess.STDOUT

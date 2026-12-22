@@ -3,12 +3,17 @@ name = "toto-coder"
 version = "0.1.0.dev0"
 description = "Team Of Tiny Offline coders: small local AI models that write code together on the devices you own."
 readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md", "NOTICE"]
 requires-python = ">=3.11"
 authors = [{ name = "Krish Gupta" }]
 dependencies = [
+    # Makes the coordinator's certificate. A phone is only ever a worker, and those don't need it.
+    "cryptography>=51.0; sys_platform != 'android'",
     "fastapi>=0.168.3",
     "httpx>=0.29.0",
-    "huggingface-hub>=2.8.0",
+    # Only downloads GGUF files. On a phone it would mean compiling hf-xet, so it's left out there.
+    "huggingface-hub>=2.8.0; sys_platform != 'android'",
     "jsonschema>=4.26.0",
     "keyring>=25.7.0",
     "pydantic>=2.14",

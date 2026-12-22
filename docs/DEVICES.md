@@ -7,7 +7,7 @@ Nothing here goes through the internet. Devices talk to each other on your local
 ## Before you start
 
 - **Same main Wi-Fi.** All devices must be on the same network, and it must be your main one, **not a guest network**: guest networks usually stop devices from seeing each other.
-- **A network you trust.** Traffic isn't encrypted yet. Use your home Wi-Fi with a password, never a café or public network.
+- **A network you're allowed to use for this.** Traffic between your devices is encrypted, so others on the same Wi-Fi can't read it. Your home Wi-Fi is still the best place: many public and college networks stop devices from seeing each other.
 - **The coordinator** has TOTO set up already (`uv sync`, a model in `toto.toml`, `toto sandbox build`).
 
 ## 1. Let workers reach the coordinator (Windows)
@@ -51,7 +51,8 @@ uv run toto serve
 It prints its address and a pairing code:
 
 ```
-TOTO coordinator 'omen' is listening at http://192.168.1.5:47821
+TOTO coordinator 'omen' is listening at https://192.168.1.5:47821
+Its fingerprint: 3F2A 91C0 77DE 1B04 A6E9
 Pairing code: 482913   (works once, for 5 minutes)
 ```
 
@@ -80,7 +81,7 @@ Then start the worker:
 uv run toto worker
 ```
 
-It finds the coordinator on the Wi-Fi, shows its name and address, and asks for the code. **Check that the name and address match the coordinator's screen**, then type the code. It pairs once; next time `toto worker` just starts working. If it can't find the coordinator, give the address: `uv run toto worker --coordinator http://192.168.1.5:47821`.
+It finds the coordinator on the Wi-Fi, shows its fingerprint, and asks for the code. **Check that the fingerprint is the same as on the coordinator's screen**, then type the code. The fingerprint proves it's really your computer that answered. It pairs once; next time `toto worker` just starts working. If it can't find the coordinator, give the address: `uv run toto worker --coordinator 192.168.1.5:47821`.
 
 ## 4. Add an Android phone (Termux)
 
@@ -111,7 +112,7 @@ This hasn't been tried yet on a real phone. Expect it to be slow: a phone runs a
 6. Start the worker. Phones often can't hear mDNS, so give the address:
 
    ```bash
-   toto worker --coordinator http://192.168.1.5:47821 --roles coder --name phone
+   toto worker --coordinator 192.168.1.5:47821 --roles coder --name phone
    ```
 
 A phone has no Docker, so it writes code only.
@@ -159,7 +160,7 @@ uv run toto serve
 In a second terminal, with the code from the first:
 
 ```powershell
-docker run --rm --name toto-box -e TOTO_BASE_URL=http://host.docker.internal:11434 toto-worker worker --coordinator http://host.docker.internal:47821 --name docker-box --code 123456
+docker run --rm --name toto-box -e TOTO_BASE_URL=http://host.docker.internal:11434 toto-worker worker --coordinator https://host.docker.internal:47821 --name docker-box --code 123456
 ```
 
 The container uses the computer's own Ollama, so it's a test of the protocol, not of speed. Stop `toto serve`, start a run with `--devices` (with the same `TOTO_NETWORK`), and `docker kill toto-box` mid-job to see the run finish anyway.
@@ -169,8 +170,9 @@ The container uses the computer's own Ollama, so it's a test of the protocol, no
 | Problem | Try |
 |---|---|
 | `No coordinator found on this Wi-Fi` | Give the address with `--coordinator`. Check both devices are on the same, main Wi-Fi, and the UDP 5353 rule above. |
-| The worker keeps saying it can't reach the coordinator | Is `toto serve` or a run with `--devices` running? Is the firewall rule there, and is the network Private? Can the worker open `http://IP:47821/devices` in a browser (it should say the request isn't signed)? |
+| The worker keeps saying it can't reach the coordinator | Is `toto serve` or a run with `--devices` running? Is the firewall rule there, and is the network Private? Can the worker open `https://IP:47821/devices` in a browser (it warns about the certificate, which is expected, then says the request isn't signed)? |
 | `Can't listen on ...` | `toto serve` is already running, or another program uses port 47821. Stop it, or set `[network] port`. |
 | `This device's clock is ... off` | Set both devices' clocks to update automatically. |
+| `another computer answered` | The address belongs to a different computer now, or the coordinator was set up again. If it was set up again, delete `pairing.json` in the worker's TOTO settings folder (`worker` inside it) and pair again. |
 | `The coordinator refused this device` | It was removed. Run `toto worker` again and pair with a new code. |
 | `isn't on a private network` | Your computer's address isn't a home-network address. If you're sure, set `[network] host` in your own `toto.toml`. |

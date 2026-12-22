@@ -11,7 +11,7 @@ def test_a_good_announcement_gives_an_address() -> None:
     found = found_from(GOOD, ["192.168.1.5"], 47821)
 
     assert found is not None
-    assert found.url == "http://192.168.1.5:47821"
+    assert found.url == "https://192.168.1.5:47821"
     assert found.coordinator_id == "c-0123456789ab"
 
 

@@ -25,6 +25,14 @@ from toto.net.coordinator import ADMIN, NetworkError, Running, serving
 from toto.net.discovery import Found, find_coordinators
 from toto.net.pairing import DeviceStore, Pairing, PairingCode, PairingStore, read_json
 from toto.net.protocol import DeviceView, ModelOffer, Role
+from toto.net.tls import (
+    TlsError,
+    coordinator_url,
+    fingerprint,
+    own_certificate,
+    server_certificate,
+    trust_only,
+)
 from toto.net.worker_daemon import (
     CoordinatorClient,
     CoordinatorGone,
@@ -64,6 +72,7 @@ async def serve(config: TotoConfig, say: Say) -> None:
         coordinator = running.coordinator
         name = coordinator.store.coordinator_name
         say(f"TOTO coordinator '{name}' is listening at {running.url}")
+        say(f"Its fingerprint: {fingerprint(running.certificate)}")
         say(
             f"On another device on this Wi-Fi, run: toto worker   (or: --coordinator {running.url})"
         )
@@ -149,22 +158,16 @@ async def work(
     store = PairingStore(worker_folder())
     loaded = store.load()
     sandbox = _usable_sandbox(config, roles, say)
-    async with http_client() as http:
-        found = await _find(url, loaded, say, choose)
-        other = found.coordinator_id and loaded and found.coordinator_id != loaded[0].coordinator_id
-        if loaded is None or other:
-            where = f"'{found.name}' at {found.url}" if found.name else found.url
-            say(f"Pairing with {where}.")
-            say("Check that this is the computer showing the code, then type the code.")
-            try:
-                pairing, key = await pair(found.url, ask_code(), name, store, http)
-            except (Unpaired, CoordinatorGone) as error:
-                raise NetworkError(f"Pairing didn't work: {error}") from error
-            say(f"Paired with '{pairing.coordinator_name}'.")
-        else:
-            pairing, key = loaded
-            if found.url != pairing.url:
-                store.update_url(found.url)
+    found = await _find(url, loaded, say, choose)
+    other = found.coordinator_id and loaded and found.coordinator_id != loaded[0].coordinator_id
+    if loaded is None or other:
+        pairing, key = await _pair(found, name, store, say, ask_code)
+    else:
+        pairing, key = loaded
+        if found.url != pairing.url:
+            store.update_url(found.url)
+            pairing = pairing.model_copy(update={"url": found.url})
+    async with http_client(pairing.certificate) as http:
         coordinator = CoordinatorClient(found.url, pairing.device_id, key, http)
         client = None
         if "coder" in roles:
@@ -188,6 +191,23 @@ async def work(
             raise NetworkError(f"The coordinator said no: {error}") from error
 
 
+async def _pair(
+    found: Found, name: str, store: PairingStore, say: Say, ask_code: Callable[[], str]
+) -> tuple[Pairing, str]:
+    """Pair with a coordinator after the person has compared its fingerprint."""
+    try:
+        certificate = await asyncio.to_thread(server_certificate, found.url)
+        where = f"'{found.name}' at {found.url}" if found.name else found.url
+        say(f"Pairing with {where}.")
+        say(f"Its fingerprint: {fingerprint(certificate)}")
+        say("Check that the coordinator's screen shows the same fingerprint, then type the code.")
+        pairing, key = await pair(found.url, ask_code(), name, store, certificate)
+    except (TlsError, Unpaired, CoordinatorGone) as error:
+        raise NetworkError(f"Pairing didn't work: {error}") from error
+    say(f"Paired with '{pairing.coordinator_name}'.")
+    return pairing, key
+
+
 def _usable_sandbox(config: TotoConfig, roles: list[Role], say: Say) -> SandboxMode | None:
     if "test-runner" not in roles:
         return None
@@ -204,7 +224,7 @@ async def _find(
 ) -> Found:
     """The coordinator to work for: the one given, the one paired with, or one on the Wi-Fi."""
     if url:
-        return Found(loaded[0].coordinator_id if loaded else "", "", url.rstrip("/"))
+        return Found(loaded[0].coordinator_id if loaded else "", "", coordinator_url(url))
     say("Looking for a coordinator on this Wi-Fi...")
     found = await find_coordinators()
     if loaded:
@@ -216,7 +236,7 @@ async def _find(
     if not found:
         raise NetworkError(
             "No coordinator found on this Wi-Fi. Start `toto serve` on your main computer, or "
-            "pass its address: toto worker --coordinator http://IP:PORT"
+            "pass its address: toto worker --coordinator https://IP:PORT"
         )
     return found[0] if len(found) == 1 else choose(found)
 
@@ -232,7 +252,12 @@ async def _model_config(
     """This device's own model, or else one the coordinator offers, fetched over the Wi-Fi."""
     if not wanted and ("worker" in config.models or "planner" in config.models):
         return config
-    offers = await coordinator.call("GET", "/models", None, _Offers)
+    try:
+        offers = await coordinator.call("GET", "/models", None, _Offers)
+    except CoordinatorGone as error:
+        raise NetworkError(
+            f"This device has no model of its own, and the coordinator can't be asked: {error}"
+        ) from error
     by_name = {offer.name: offer for offer in (offers.root if offers else [])}
     name = wanted or next((n for n in ("worker", "planner") if n in by_name), "")
     if name not in by_name:
@@ -245,7 +270,7 @@ async def _model_config(
     adopted = config.model_copy(update={"models": {**config.models, "worker": entry}})
     say(f"Using the coordinator's '{name}' model: {offer.model or offer.file}")
     if offer.backend == "gguf" and offer.available:
-        files = CoordinatorFiles(pairing.url, pairing.device_id, key, name)
+        files = CoordinatorFiles(pairing, key, name)
         manager = ModelManager(adopted, files=files)
     else:
         manager = ModelManager(adopted)  # Ollama's registry, or Hugging Face for a file
@@ -279,9 +304,8 @@ def _entry(offer: ModelOffer) -> ModelEntry:
 class CoordinatorFiles:
     """Model files from the coordinator instead of the internet. The sha256 is still checked."""
 
-    def __init__(self, url: str, device_id: str, key: str, name: str) -> None:
-        self._url = url
-        self._device = device_id
+    def __init__(self, pairing: Pairing, key: str, name: str) -> None:
+        self._pairing = pairing
         self._key = key
         self._name = name
 
@@ -290,12 +314,15 @@ class CoordinatorFiles:
 
     def download(self, entry: GgufModel, folder: Path) -> Path:
         path = f"/models/{self._name}"
-        header, _ = sign_request(self._key, self._device, "GET", path, b"")
+        header, _ = sign_request(self._key, self._pairing.device_id, "GET", path, b"")
+        url = self._pairing.url + path
         target = folder / Path(entry.file).name
         timeout = httpx.Timeout(None, connect=5)
         with (
-            httpx.Client(timeout=timeout, trust_env=False) as http,
-            http.stream("GET", self._url + path, headers={"Authorization": header}) as response,
+            httpx.Client(
+                verify=trust_only(self._pairing.certificate), timeout=timeout, trust_env=False
+            ) as http,
+            http.stream("GET", url, headers={"Authorization": header}) as response,
         ):
             kind = response.headers.get("content-type", "")
             if response.status_code != 200 or kind.startswith("application/json"):
@@ -315,7 +342,7 @@ async def list_devices() -> tuple[list[DeviceView], bool]:
     if state:
         try:
             return await _ask_coordinator(str(state["url"]), str(state["admin_key"])), True
-        except (CoordinatorGone, Rejected, Unpaired, KeyError) as error:
+        except (CoordinatorGone, Rejected, Unpaired, TlsError, KeyError) as error:
             logger.info("The coordinator didn't answer: %s", error)
     devices_file = coordinator_folder() / "devices.json"
     if not devices_file.exists():
@@ -338,7 +365,8 @@ async def list_devices() -> tuple[list[DeviceView], bool]:
 
 
 async def _ask_coordinator(url: str, admin_key: str) -> list[DeviceView]:
-    async with http_client() as http:
+    _, certificate = own_certificate(coordinator_folder())
+    async with http_client(certificate) as http:
         client = CoordinatorClient(url, ADMIN, admin_key, http)
         reply = await client.call("GET", "/devices", None, _Views)
     return reply.root if reply else []

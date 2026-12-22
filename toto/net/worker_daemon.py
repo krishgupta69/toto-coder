@@ -48,6 +48,7 @@ from toto.net.protocol import (
     Role,
     Settings,
 )
+from toto.net.tls import is_wrong_certificate, trust_only
 from toto.sandbox import MAX_PROJECT_MB, SandboxError, SandboxMode, run_check
 from toto.worker import run_job
 
@@ -134,7 +135,7 @@ class CoordinatorClient:
                 content = await _read_capped(response)
                 return response.status_code, content, response.headers
         except httpx.TransportError as error:
-            raise CoordinatorGone(f"{self.url}: {error or type(error).__name__}") from error
+            raise _gone(self.url, error) from error
 
     def _clock_was_off(self, headers: httpx.Headers, content: bytes) -> bool:
         if "clock" not in _detail(content):
@@ -150,17 +151,22 @@ class CoordinatorClient:
 
 
 async def pair(
-    url: str, code: str, name: str, store: PairingStore, http: httpx.AsyncClient
+    url: str, code: str, name: str, store: PairingStore, certificate: str
 ) -> tuple[Pairing, str]:
-    """Join a coordinator with the code on its screen, and remember the key it gives."""
+    """Join a coordinator with the code on its screen, and remember its certificate and the key.
+
+    The code only goes to the holder of `certificate`, which the person compared with the
+    coordinator's screen.
+    """
     body = PairRequest(code=code, name=name).model_dump_json().encode()
     try:
-        async with http.stream(
-            "POST", url.rstrip("/") + "/pair", content=body, headers=_JSON
-        ) as response:
+        async with (
+            http_client(certificate) as http,
+            http.stream("POST", url.rstrip("/") + "/pair", content=body, headers=_JSON) as response,
+        ):
             content = await _read_capped(response)
     except httpx.TransportError as error:
-        raise CoordinatorGone(f"{url}: {error or type(error).__name__}") from error
+        raise _gone(url, error) from error
     if response.status_code != 200:
         raise Unpaired(_detail(content))
     reply = PairReply.model_validate_json(content)
@@ -169,6 +175,7 @@ async def pair(
         coordinator_name=reply.coordinator_name,
         url=url.rstrip("/"),
         device_id=reply.device_id,
+        certificate=certificate,
     )
     store.save(pairing, reply.key)
     return pairing, reply.key
@@ -350,10 +357,22 @@ def registration(
     )
 
 
-def http_client() -> httpx.AsyncClient:
-    """Talks only to the coordinator's address, never through a proxy from the environment."""
+def http_client(certificate: str) -> httpx.AsyncClient:
+    """Talks only to the holder of this certificate, never through a proxy from the environment."""
     timeout = httpx.Timeout(REQUEST_TIMEOUT_S + LEASE_WAIT_S, connect=5)
-    return httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=False)
+    return httpx.AsyncClient(
+        verify=trust_only(certificate), timeout=timeout, trust_env=False, follow_redirects=False
+    )
+
+
+def _gone(url: str, error: httpx.TransportError) -> CoordinatorGone:
+    if is_wrong_certificate(error):
+        return CoordinatorGone(
+            f"{url}: another computer answered. Its certificate isn't the one this device paired "
+            "with. If you set the coordinator up again, delete this device's pairing.json and "
+            "pair again"
+        )
+    return CoordinatorGone(f"{url}: {error or type(error).__name__}")
 
 
 async def _read_capped(response: httpx.Response) -> bytes:

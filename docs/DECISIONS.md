@@ -197,7 +197,7 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Chose:** pairing gives each device a random 256-bit key. Every request carries an HMAC-SHA256 of its method, path, time, a random nonce and a hash of its body; every reply carries an HMAC of the request's signature, the status, the coordinator's time and the reply's body. A request more than 60 s off, or one seen before, is refused.
 - **Why:** with a bearer token, anyone who records the Wi-Fi sees the token on every request and can use it. With signatures the key crosses the network once, at pairing, and never again. Signed replies also mean a fake coordinator can't hand a worker jobs, because it can't sign them.
 - **Trade-off:** the Day 5 prompt asked for bearer tokens with only a hash stored on the coordinator. To check signatures the coordinator has to keep the keys themselves, so they are in a file only this user can read. Someone who can read your files can already read your code, so the hash protected little; the network is the real risk.
-- **Still open:** traffic isn't encrypted, so job text (parts of your code) can be read by someone recording the Wi-Fi, and so can the key at the moment of pairing. TLS would fix both but needs the `cryptography` package and certificate handling; that's a question for Krish (see docs/SECURITY.md).
+- **Fixed later:** on its own this left job text, and the key at the moment of pairing, readable on the Wi-Fi. TLS fixes both since 2026-12-22 (D49). The signatures stay: they say which device is asking, which the coordinator's certificate can't.
 - **Considered:** bearer tokens (above), TLS with self-signed certificates (later), a home-made key exchange (rolling our own crypto, no).
 
 ### D36. Pairing codes
@@ -260,3 +260,16 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 - **Why:** the first `--compare-features` run takes about 7 hours. On 2026-12-21 the laptop slept and was then turned off partway through, and every result was lost, because they were only saved at the end.
 - **Fair numbers:** a benchmark is carried on only if the commit, models, Ollama version, sandbox, tasks, variants and number of runs are all the same as when it started, so numbers measured two different ways are never mixed. RESULTS.md says how many times it was stopped.
 - **Considered:** one file per run (more files to put back together), or saving only every few runs (loses more when it stops). One file rewritten each time is simplest; it's at most a few hundred KB.
+
+### D49. Traffic between devices is encrypted with a pinned certificate
+- **Chose:** TLS 1.3 for everything between devices. The coordinator makes a certificate for itself the first time it starts. A worker remembers that exact certificate when it pairs and accepts no other. Both screens show a 20-character fingerprint of it to compare before the code is typed, like SSH does.
+- **Why:** job text has parts of your code in it, and TOTO is meant to be used with a friend's PC, maybe on a network you don't control. There's no certificate authority for a home network, so remembering the certificate is how the worker knows it's the same computer.
+- **New dependency:** `cryptography`, only to make the certificate, so only on the coordinator (Krish was fine either way, 2026-12-21). It was already installed on Linux through `keyring`. Workers check the certificate with Python's own `ssl`, so a phone doesn't need it.
+- **Trade-off:** the first pairing still depends on a person comparing the fingerprint. A password-based key exchange (PAKE) would check it with the 6-digit code alone, but there's no well-known Python library for one, and writing our own crypto is a bad idea.
+- **Considered:** a VPN such as Tailscale (another program on every device), pinning only the certificate's hash (the same safety, but Python's `ssl` has no simple way to do it), and asking people to trust their Wi-Fi.
+
+### D50. License: PolyForm Noncommercial 1.0.0
+- **Chose:** anyone may read, use and change TOTO Coder for noncommercial purposes; nobody may sell it or what they build on it. Decided by Krish on 2026-12-22. It's in `LICENSE.md`, word for word, with the copyright line in `NOTICE`.
+- **Why:** Krish wants people to be able to use it, but not to build on it and sell it.
+- **What it means:** the project is "source-available", not "open source", so the docs never call it open source.
+- **Considered:** MIT and Apache-2.0 (both allow selling), PolyForm Shield (companies may use it at work; only competing products are banned), no license at all (nobody may use it).

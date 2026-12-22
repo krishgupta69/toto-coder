@@ -12,8 +12,8 @@ Seven days, one goal per day. A day is done only when its "Done when" checks pas
 
 ## Open decisions (Krish)
 
-- [ ] License: open source (MIT or Apache-2.0) or closed? Decide before the repo goes public.
-- [ ] When to make the repo public (needed for GitHub Pages, stars and the resume link).
+- [x] License: PolyForm Noncommercial 1.0.0, source-available (Krish, 2026-12-22, D50).
+- [ ] When to make the repo public (needed for GitHub Pages, stars and the resume link). It stays private until Krish approves it.
 - [ ] Always write the full name "TOTO Coder" in public, because Datadog already has an AI model called Toto.
 
 ---

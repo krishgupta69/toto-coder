@@ -2,9 +2,9 @@
 
 What mDNS says is only used to find an address. Anyone on the network could announce a fake
 coordinator, but it couldn't sign its replies (see `auth.py`), so a paired worker ignores it. A
-worker that isn't paired yet shows the coordinator's name and address, so the person can check it
-matches the screen that shows the pairing code. Addresses outside private ranges are ignored, so an
-announcement can't send a worker to the internet.
+worker that isn't paired yet shows the coordinator's name and fingerprint, so the person can check
+they match the screen that shows the pairing code. Addresses outside private ranges are ignored,
+so an announcement can't send a worker to the internet.
 """
 
 import asyncio
@@ -65,7 +65,7 @@ class Announcement:
         except (OSError, RuntimeError) as error:
             logger.warning(
                 "Couldn't announce the coordinator on the network (%s). Workers can still join "
-                "with: toto worker --coordinator http://%s:%d",
+                "with: toto worker --coordinator https://%s:%d",
                 error,
                 host,
                 port,
@@ -126,5 +126,5 @@ def found_from(properties: dict[str, str], addresses: list[str], port: int | Non
     for address in addresses:
         ip = ipaddress.ip_address(address)
         if (ip.is_private or ip.is_link_local) and not ip.is_loopback:
-            return Found(coordinator_id, name, f"http://{address}:{port}")
+            return Found(coordinator_id, name, f"https://{address}:{port}")
     return None

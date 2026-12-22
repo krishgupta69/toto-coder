@@ -189,7 +189,7 @@ def serve(
 def worker(
     coordinator: Annotated[
         str,
-        typer.Option(help="Its address, like http://192.168.1.5:47821. Default: find it on Wi-Fi."),
+        typer.Option(help="Its address, like 192.168.1.5:47821. Default: find it on Wi-Fi."),
     ] = "",
     name: Annotated[str, typer.Option(help="How the coordinator shows this device.")] = "",
     roles: Annotated[

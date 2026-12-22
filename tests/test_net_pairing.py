@@ -13,8 +13,9 @@ from toto.net.pairing import DeviceStore, Pairing, PairingStore
 PAIRING = Pairing(
     coordinator_id="c-0123456789ab",
     coordinator_name="omen",
-    url="http://192.168.1.5:47821",
+    url="https://192.168.1.5:47821",
     device_id="d-0123456789ab",
+    certificate="a certificate",
 )
 KEY = "ab" * 32
 

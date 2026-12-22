@@ -51,7 +51,7 @@ async def main(folder: str, mode: str) -> None:
         toto_version="test",
     )
     daemon = WorkerDaemon(registration, ScriptedModel(mode == "hang"), None, print)
-    async with http_client() as http:
+    async with http_client(pairing.certificate) as http:
         await daemon.run(CoordinatorClient(pairing.url, pairing.device_id, key, http))
 
 
