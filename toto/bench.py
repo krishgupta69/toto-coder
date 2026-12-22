@@ -66,6 +66,8 @@ HISTORY = {
     "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
 }
 POWER_SAMPLE_S = 1.0
+SLEEP_TICK_S = 1.0
+SLEEP_GAP_S = 60.0  # a program that ticks every second and misses a minute was suspended
 UNFINISHED = "unfinished.json"
 # A stopped benchmark is carried on only if nothing that changes its numbers is different.
 SAME_SETUP = ("commit", "models", "ollama_version", "sandbox", "repeat", "tasks", "variants")
@@ -73,6 +75,10 @@ SAME_SETUP = ("commit", "models", "ollama_version", "sandbox", "repeat", "tasks"
 
 class BenchError(ValueError):
     """An unfinished benchmark can't be carried on, or starting again would lose it."""
+
+
+class ComputerSlept(Exception):
+    """The computer slept during a run, so its time and energy mean nothing."""
 
 
 class Task(BaseModel):
@@ -296,11 +302,13 @@ async def _run_all(
                 for mode in modes if number % 2 else reversed(modes):
                     if (task.name, mode, number) in done:
                         continue
-                    repo = set_up(folder, task.name, Path(temp) / f"{task.name}-{mode}-{number}")
+                    place = Path(temp) / f"{task.name}-{mode}-{number}"
                     on_progress(f"{task.name} ({mode}, run {number} of {repeat})...")
                     features = record.variants.get(mode, FeatureSettings())  # baseline: none
                     run_config = config.model_copy(update={"features": features})
-                    result = await _measure(run_config, folder, task, mode, number, repo, network)
+                    result = await _measure_awake(
+                        run_config, folder, task, mode, number, place, network, on_progress
+                    )
                     record.results.append(result)
                     if keep is not None:
                         _keep(record, keep)
@@ -318,6 +326,27 @@ async def _warm_up(config: TotoConfig) -> None:
             logger.warning("Couldn't load the %s model before starting: %s", role, error)
 
 
+async def _measure_awake(
+    config: TotoConfig,
+    folder: Path,
+    task: Task,
+    mode: Mode,
+    number: int,
+    place: Path,
+    network: Devices | None,
+    on_progress: Callable[[str], None],
+) -> Result:
+    """One measurement, started again if the computer slept, whether the run passed or not."""
+    tries = 1
+    while True:
+        repo = set_up(folder, task.name, place if tries == 1 else Path(f"{place}-{tries}"))
+        try:
+            return await _measure(config, folder, task, mode, number, repo, network)
+        except ComputerSlept as error:
+            on_progress(f"  {error}, so this run is measured again")
+            tries += 1
+
+
 async def _measure(
     config: TotoConfig,
     folder: Path,
@@ -328,7 +357,7 @@ async def _measure(
     network: Devices | None = None,
 ) -> Result:
     options: dict[str, Any] = {"devices": network, "parallel": 32} if network else {}
-    with count_cloud_calls() as calls, PowerMeter() as gpu, CpuEnergy() as cpu:
+    with count_cloud_calls() as calls, PowerMeter() as gpu, CpuEnergy() as cpu, SleepWatch():
         started = time.perf_counter()
         report = await run(task.request, repo, config, single_job=mode == BASELINE, **options)
         seconds = time.perf_counter() - started
@@ -408,6 +437,38 @@ def count_cloud_calls() -> Iterator[list[str]]:
 
 
 # Energy
+
+
+class SleepWatch:
+    """Raises ComputerSlept at the end of the block if the computer slept during it.
+
+    A sleeping computer runs nothing, so a thread that looks at the clock every second sees a jump.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+        self._clock = clock
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self._longest = 0.0
+
+    def __enter__(self) -> "SleepWatch":
+        self._thread.start()
+        return self
+
+    def __exit__(self, kind: object, *rest: object) -> None:
+        self._stop.set()
+        self._thread.join()
+        if kind is None and self._longest > SLEEP_GAP_S:
+            raise ComputerSlept(f"The computer slept for {self._longest / 60:.0f} minutes")
+
+    def _watch(self) -> None:
+        last = self._clock()
+        stopped = False
+        while not stopped:
+            stopped = self._stop.wait(SLEEP_TICK_S)
+            now = self._clock()
+            self._longest = max(self._longest, now - last)
+            last = now
 
 
 class PowerMeter:

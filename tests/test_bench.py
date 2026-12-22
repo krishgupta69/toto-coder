@@ -11,6 +11,7 @@ import pytest
 from toto import bench, hardware
 from toto import devices as devices_module
 from toto import run as run_module
+from toto.bench import SleepWatch
 from toto.config import FeatureSettings, TotoConfig
 from toto.graph import Check, LintCheck, PytestCheck, Task, TaskGraph
 from toto.models.client import FakeModelClient
@@ -386,3 +387,28 @@ async def test_a_benchmark_measured_differently_is_not_carried_on(
     keep.write_text("not json", encoding="utf-8")
     with pytest.raises(bench.BenchError, match="can't be read"):
         await bench.bench(TotoConfig(), tasks, loaded, 2, keep=keep, resume=True)
+
+
+async def test_a_run_is_measured_again_when_the_computer_slept(
+    tasks: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [0.0]
+    calls: list[str] = []
+
+    async def fake_run(request: str, repo: Path, config: TotoConfig, **options: Any) -> Any:
+        calls.append(repo.name)
+        if len(calls) == 1:
+            now[0] += 3 * 3600  # the lid was closed for three hours
+        return RunReport(id="r", request=request, branch=None)
+
+    monkeypatch.setattr(bench, "run", fake_run)
+    monkeypatch.setattr(bench, "SleepWatch", lambda: SleepWatch(clock=lambda: now[0]))
+    lines: list[str] = []
+
+    record = await bench.bench(
+        TotoConfig(), tasks, bench.load_tasks(tasks, ["one"]), 1, lines.append
+    )
+
+    assert calls == ["one-baseline-1", "one-baseline-1-2", "one-toto-1"]
+    assert [(r.task, r.mode) for r in record.results] == [("one", "baseline"), ("one", "toto")]
+    assert "  The computer slept for 180 minutes, so this run is measured again" in lines
