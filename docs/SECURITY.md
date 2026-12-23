@@ -2,6 +2,10 @@
 
 The question: someone else on the same Wi-Fi is hostile. What can they do to a TOTO coordinator or worker, and what stops them? Reviewed on 2026-12-21 against `toto/net/`, and again on 2026-12-22 when encryption was added. Every "Handled" row has a test, named in brackets.
 
+## Report a security problem
+
+Please don't open a public issue. Use the [private report form](https://github.com/krishgupta69/toto-coder/security/advisories/new) instead: only the maintainer can read it. You need a GitHub account. Say what you did, what happened and which version you used. TOTO Coder is made by one person, so an answer can take a few days. Fixes go into the newest version only.
+
 ## Risks and how each is handled
 
 | Risk | What stops it | Status |

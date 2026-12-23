@@ -1,6 +1,6 @@
 # Decisions
 
-One entry per decision: what we chose, why, and what else we looked at. Newest at the bottom. Write it so you could say it out loud in an interview.
+One entry per decision: what we chose, why, and what else we looked at. Newest at the bottom. Write it so you could explain it out loud.
 
 ---
 
@@ -300,7 +300,14 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 
 ### D54. The landing page is uploaded by hand and has one release switch
 - **Chose:** upload only `index.html` and `assets/` to Netlify, first as a draft, then publish that same draft. The page has one setting, `data-release` on the `<html>` tag: `soon` hides every GitHub link and the install steps, `out` shows them.
-- **Why:** the repo is private, so a GitHub link leads visitors to an error page. One switch means launch day is a one-word change that has already been tested.
+- **Why:** while the repo was private, a GitHub link led visitors to an error page. One switch means launch day is a one-word change that has already been tested.
 - **Why not connect Netlify to GitHub:** every push would go live at once, and Netlify would serve the whole repo folder, private notes included, unless it was set up with care.
 - **What the page says:** the tie (23 of 33 for both), the tests on one laptop only, and that the film is an animation. Claims from before the build that v0.1 doesn't meet were removed.
 - **Size:** the page uses a 15.5 MB copy of the film, loaded only when someone presses play.
+
+### D55. The repo is public under the same license
+- **Chose:** make the repo public on 2026-12-23, as an early v0.1. Approved by Krish.
+- **Checked first:** the license text matches the official one word for word, no secrets in the whole git history, all tests pass on three systems, and every link in the docs works.
+- **Changed for it:** removed two files of step-by-step build notes, added a private way to report security problems, and deleted the `day-1` to `day-7` branches, whose work is all in `main`.
+- **What the license means in practice:** personal use, study and noncommercial groups are fine, and so are changed copies under the same terms. A company needs Krish's permission to use it for business. Krish holds the copyright, so Krish can still sell it or give someone a paid license.
+- **Worth knowing:** code from other people stays theirs. Before merging someone's contribution, agree in writing that it may be used under this license and in paid ones.

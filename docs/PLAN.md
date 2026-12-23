@@ -13,7 +13,7 @@ Seven days, one goal per day. A day is done only when its "Done when" checks pas
 ## Open decisions (Krish)
 
 - [x] License: PolyForm Noncommercial 1.0.0, source-available (Krish, 2026-12-22, D50).
-- [ ] When to make the repo public (needed for GitHub Pages, stars and the resume link). It stays private until Krish approves it.
+- [x] The repo goes public on 2026-12-23, approved by Krish (D55).
 - [ ] Always write the full name "TOTO Coder" in public, because Datadog already has an AI model called Toto.
 
 ---
@@ -53,7 +53,7 @@ Done when: unit tests (with `FakeModelClient`) cover valid and broken graphs, de
 
 Done when: with a 3B coder model on CPU, `toto run` finishes the 3 starter tasks with their tests passing. Save a demo clip to `docs/demos/day3.gif`.
 
-## Day 4: Benchmark (your resume numbers)
+## Day 4: Benchmark
 
 - [x] At least 10 small tasks in `benchmarks/tasks/<name>/` (starter repo, request, hidden tests); grow to 20 when time allows (11 so far, each with a reference answer)
 - [x] `toto bench`: each task run as **baseline** (planner model alone) and **TOTO** (swarm)
@@ -142,6 +142,3 @@ Finish a day:
 
 Check for something better:
 > Before we start today, search for the newest and best models and tools for what it needs. Test the top 2 or 3 on our tasks and log the results in docs/MODELS.md. Recommend one.
-
-Interview prep:
-> Explain today's decisions in DECISIONS.md like an interviewer is asking me "why did you do it this way?"

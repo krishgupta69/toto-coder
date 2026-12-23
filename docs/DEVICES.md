@@ -130,7 +130,7 @@ The steps below were tested in Termux's official Docker image (x86_64), which ha
    toto worker --coordinator 192.168.1.5:47821 --roles coder --name phone
    ```
 
-A phone has no Docker, so it writes code and other devices check it. A private repo asks for a sign-in when you clone it; you can also copy the folder to the phone another way.
+A phone has no Docker, so it writes code and other devices check it.
 
 ## 5. Use them
 

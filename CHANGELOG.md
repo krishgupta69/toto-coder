@@ -9,8 +9,11 @@ All notable changes to TOTO Coder. The format follows [Keep a Changelog](https:/
 - A 69-second animated film about TOTO at the top of the README, with its source files in `docs/demos/film/`.
 - The film, the benchmark result and the current limits on the landing page, which also has a picture for shared links.
 
+- How to report a security problem, in `docs/SECURITY.md`.
+
 ### Changed
 
+- The repo is public, and the landing page has the install steps and links to GitHub.
 - The landing page describes what v0.1 does. It no longer promises a model for each language, or lending a PC for a set time.
 
 ## [0.1.0] - 2026-12-22
