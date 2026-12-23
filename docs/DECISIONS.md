@@ -185,7 +185,7 @@ One entry per decision: what we chose, why, and what else we looked at. Newest a
 ### D33. Cloud calls and energy are measured, not assumed
 - **What it doesn't cover (2026-12-22):** Ollama. Its log on the test laptop shows it asking ollama.com for updates and model suggestions by itself. Those requests come from Ollama, hold nothing from TOTO, and `OLLAMA_NO_CLOUD=1` stopped them in the Android container. So the results say "cloud calls by TOTO".
 - **Chose:** Python's audit hook records every network connection the TOTO process opens, and anything outside this computer and the local network counts as a cloud call. GPU energy comes from reading `nvidia-smi` once a second and adding it up. CPU energy comes from Linux RAPL where it can be read, and is n/a elsewhere.
-- **Why:** "0 cloud calls" is a claim on the resume, so it should come from a measurement that would catch our own mistakes too.
+- **Why:** "0 cloud calls" is a claim people will check, so it should come from a measurement that would catch our own mistakes too.
 - **Limits:** programs TOTO starts, such as git, docker and Ollama itself, aren't covered by the hook. The GPU figure is an estimate from samples, and includes anything else using the GPU at the time.
 
 ### D34. The coordinator lives inside the command that does the work

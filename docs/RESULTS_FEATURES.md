@@ -11,7 +11,7 @@ Measured on 2026-12-21 with `uv run toto bench --repeat 3 --compare-features`. R
 - Computer: Windows 11, AMD Ryzen 7 7840HS w/ Radeon 780M Graphics (16 logical cores), 15.3 GB RAM, NVIDIA GeForce RTX 4060 Laptop GPU (8.0 GB)
 - Model for planner: qwen3.5:9b (Ollama id 56671c2ab938, 8192 context, thinking off)
 - Ollama 0.40.6, sandbox: docker (toto-sandbox:075f7afdea76)
-- TOTO 0.1.0.dev0 at commit `ef5ed3e`
+- TOTO 0.1.0.dev0 at commit `c142513`
 - Stopped and carried on with `--resume` 2 times; runs finished before a stop were kept, the one in progress was run again
 - TOTO: no extra features
 - TOTO + review: with review
